@@ -15,7 +15,7 @@
 #include "pp.h"
 #include "heapstat.h"
 
-#define  VERSION            "20261126-dev"
+#define  VERSION            "20261128-dev"
 
 #define  BIOS_BASE          0x10000000u
 #define  CART_BASE          0x20000000u
@@ -112,6 +112,7 @@ typedef struct sym
     const char   *gfile;            // where 'global' declared it (for diagnostics)
     int           gline;
     int           gcol;
+    const srcnote_t  *gnotes;       // the include / macro notes of that line
     char          kind;             // what follows the label: 'F' code, 'D' data (for --symbols)
     int           pending;          // label defined, kind not yet known
     struct sym   *next;             // hash chain
@@ -151,6 +152,7 @@ typedef struct
     const char  *file;              // where it was written (interned file name) and the line and column there:
     int          line;              //   all an "undefined label" error needs (column 0: macro-expanded text)
     int          col;
+    const srcnote_t  *notes;        // the include / macro notes of that line
 }
 fixup_t;
 
@@ -307,6 +309,8 @@ typedef struct asm_ctx
     void            *sscanner;
     char            *sbuf;              // the line being scanned: text, newline and two NUL bytes
     size_t           sbufcap;
+    int              notes_fixed;       // report () uses notes_ovr (a deferred diagnostic: undefined label ...) and not the line's own
+    const srcnote_t *notes_ovr;
     int              ddefer;            // diagnostics are held in dbuf (not yet written to STDERR)
     char            *dbuf;
     size_t           dlen, dcap;
@@ -354,6 +358,7 @@ int     asm_parse_map       (asm_t *a, const char *name, const char *text, size_
                              const srcloc_t *map, size_t nmap);
 void    asm_resolve         (const asm_t *a, int line, const char **file, int *src_line,
                              int *expanded);
+const srcnote_t *asm_notes  (const asm_t *a, int line);   // the include / macro notes of a line of the text being parsed (or NULL)
 int     asm_finish          (asm_t *a);
 int     asm_write_vbin      (asm_t *a, FILE *fp);
 // Streaming: the text arrives a line at a time (the preprocessor's own lines, with the place each came from) and is assembled as it
@@ -365,7 +370,7 @@ void    asm_stream_line     (asm_t *a, const char *text, size_t len, const srclo
 void    asm_stream_end      (asm_t *a, int keep_diagnostics);
 int     asm_parse_map_owned (asm_t *a, const char *name, char *text, size_t len, const srcloc_t *map, size_t nmap);  // takes text (room for len + 4)
 int     asm_write_debug     (asm_t *a, FILE *fp, dbgmode_t mode);
-int     asm_write_object    (asm_t *a, FILE *fp);
+int     asm_write_object    (asm_t *a, FILE *fp, const char *(*local) (void *ud, const char *name), void *local_ud);
 void    asm_sym_declare     (asm_t *a, const loc_t *loc, sym_t *s, int external);
 void    asm_sym_datasym     (asm_t *a, const loc_t *loc, sym_t *s);
 int     asm_write_relocs    (asm_t *a, FILE *fp);

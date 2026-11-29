@@ -22,3 +22,7 @@
   float %eval(floor(2.5) + ceil(2.5) + round(2.5))
   float %eval(0.1 + 0.2)
   mov R14, %eval((WIDTH == 320) && (1 || 1/0))
+  ; floor / ceil / round give integers; an integer argument is unchanged (no float round trip)
+  integer %eval(round(9.6)), %eval(floor(-0.5)), %eval(ceil(9.1)), %eval(round(-2.5))
+  mov R15, %eval(round(16777217) + floor(3))
+  float %eval(float(round(2.4)))

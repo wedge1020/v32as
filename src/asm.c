@@ -77,6 +77,21 @@ void  asm_resolve (const asm_t *a, int line, const char **file, int *src_line, i
     }
 }
 
+const srcnote_t  *asm_notes (const asm_t *a, int line)
+{
+    if (a -> sloc != NULL && line >= a -> sline && line <= a -> sline_last)
+    {
+        return (a -> sloc -> notes);
+    }
+
+    if (a -> map != NULL && line >= 1 && (size_t) line <= a -> nmap)
+    {
+        return (a -> map[line - 1].notes);
+    }
+
+    return (NULL);
+}
+
 ////////////////////////////////////////////////////////////////////////////////////////
 //
 // Diagnostics
@@ -119,6 +134,11 @@ static void  diag_printf (asm_t *a, const char *fmt, ...)
 
 static void  cmap_note (asm_t *a, const char *file, int line);
 
+static void  note_line (void *ud, const char *text)
+{
+    diag_printf ((asm_t *) ud, "%s\n", text);
+}
+
 static void  report (asm_t *a, const loc_t *loc, const char *kind, const char *msg)
 {
     const char  *nfile = NULL;
@@ -155,6 +175,12 @@ static void  report (asm_t *a, const loc_t *loc, const char *kind, const char *m
     diag_printf (a, "%s\n", msg);
 
     cmap_note (a, nfile, nline);                // --map: the C line this assembly line came from
+
+    if (loc != NULL)
+    {
+        // the macros and includes the line came from, as the preprocessor's own diagnostics have them
+        pp_notes_each (a -> notes_fixed ? a -> notes_ovr : asm_notes (a, loc -> first_line), note_line, a);
+    }
 }
 
 void  asm_error (asm_t *a, const loc_t *loc, const char *fmt, ...)
@@ -1621,6 +1647,7 @@ static size_t  emit_imm (asm_t *a, const loc_t *loc, imm_t imm)
                 a -> fix[a -> nfix].file = file;
                 a -> fix[a -> nfix].line = line;
                 a -> fix[a -> nfix].col  = expanded ? 0 : loc -> first_column;
+                a -> fix[a -> nfix].notes = asm_notes (a, loc -> first_line);
             }
             a -> nfix                = a -> nfix + 1;
         }
@@ -2644,7 +2671,10 @@ int  asm_finish (asm_t *a)
             where.first_line = where.last_line = f -> line;
             where.first_column = where.last_column = f -> col;
             a -> cur_file = f -> file;
+            a -> notes_fixed = 1;
+            a -> notes_ovr   = f -> notes;
             asm_error (a, &where, "undefined label '%s'", f -> sym -> name);
+            a -> notes_fixed = 0;
         }
     }
 
@@ -2680,7 +2710,10 @@ int  asm_finish (asm_t *a)
             loc_t  where = { s -> gline, s -> gcol, s -> gline, s -> gcol };
 
             a -> cur_file = s -> gfile;
+            a -> notes_fixed = 1;
+            a -> notes_ovr   = s -> gnotes;
             asm_error (a, &where, "global label '%s' is never defined", s -> name);
+            a -> notes_fixed = 0;
         }
     }
 
@@ -3676,6 +3709,7 @@ void  asm_sym_declare (asm_t *a, const loc_t *loc, sym_t *s, int external)
         s -> gfile  = file;
         s -> gline  = line;
         s -> gcol   = expanded ? 0 : loc -> first_column;
+        s -> gnotes = asm_notes (a, loc -> first_line);
     }
 }
 
@@ -3748,7 +3782,7 @@ static uint32_t  str_add (buf_t *t, const char *s)
     return (off);
 }
 
-int  asm_write_object (asm_t *a, FILE *fp)
+int  asm_write_object (asm_t *a, FILE *fp, const char *(*local) (void *ud, const char *name), void *local_ud)
 {
     buf_t         out = { 0 }, str = { 0 }, body = { 0 };
     const char  **files = NULL;
@@ -3786,7 +3820,8 @@ int  asm_write_object (asm_t *a, FILE *fp)
         uint32_t  flags = (tab[i] -> defined ? 1 : 0) | (tab[i] -> global ? 2 : 0)
                         | (tab[i] -> external ? 4 : 0)
                         | (tab[i] -> defined && tab[i] -> kind == 'F' ? 8 : 0)
-                        | (tab[i] -> datasym ? 16 : 0);
+                        | (tab[i] -> datasym ? 16 : 0)
+                        | (tab[i] -> defined && local != NULL && local (local_ud, tab[i] -> name) != NULL ? 32 : 0);    // a file-local (.name) label
 
         buf_u32 (&body, str_add (&str, tab[i] -> name));
         buf_u32 (&body, tab[i] -> defined ? tab[i] -> addr : 0);

@@ -5,6 +5,69 @@ listed here is described in `README.md`; this file records what each round (a se
 projects that use the assembler) added or fixed. Before round 9 the assembler had the features described in the
 README's "History and compatibility" section and the preprocessor phases 1 to 3 of `docs/PREPROCESSOR.md`.
 
+## 20261128-dev: output folders
+
+- **Missing output folders are created.** `-o obj/game.vbin` used to fail with "cannot write 'obj/game.vbin': No such
+  file or directory" in a tree without `obj/`. Now every file v32as and v32asld write (the output, `--rom-xml`,
+  `--rom-xml-opt`, `-MD` dependency files, `-g` debug files, relocations, symbols, `--map` outputs, the linker's output)
+  has its missing parent folders created first (`mkdir` on POSIX, `_mkdir` on Windows). This makes the `obj/` + `bin/`
+  layout work from a fresh checkout: `v32as --build-scripts -o obj/game.vbin game.asm && ./Make.sh` leaves every
+  intermediate file in `obj/` and the cartridges in `bin/`. A path that cannot be a folder (a plain file in the way) is
+  still status 2. `--build-script-dir DIR` still requires DIR to exist. Tests: `tests/rom_tests.sh` (output folders),
+  `tests/run_tests.sh` (unwritable output).
+- **`floor()`, `ceil()` and `round()` give integers.** In `%if`, `%assign` and `%eval` expressions they used to return
+  a float (`round(9.6)` was `10.0`, even `round(3)` was `3.0`), so `integer %eval(round(X))` was rejected and an integer
+  argument above 2^24 lost bits on its way through a float. Now an integer argument comes back unchanged, a float one is
+  rounded to a 32-bit integer (`round` sends halves away from zero), and a float out of that range (or NaN) is the error
+  "value out of range for a 32-bit integer", as for `int()`. `float(round(X))` gives the float form. Documented in the
+  README (en/es/fr) and v32as-language(7). Test: `tests/pp/eval_math`.
+- **Fix, preprocessor**: a `%$name` line in a skipped `%if`/`%ifctx` branch with no context open was read as a directive
+  ("expected identifier"). `control.inc`'s `ENDIF` hits exactly that after an `IF` without `ELSE` at the outer level
+  (it `%pop`s, then skips the `%elifctx else` branch holding `%$end:`), so a lone `IF R0 ... ENDIF` failed unless it was
+  inside a `WHILE`. Skipped `%$` lines are now plain skipped text. Test: `tests/pp/control_lone_if`.
+- **Fix, `v32asld`: archive members.** `v32asld -o x.vbin main.v32ob box.v32ob libgfx.a` failed with "'_draw_box' is defined in
+  both box.v32ob and libgfx.a(box.v32ob)" although `box.v32ob` was named: a member was pulled in for every symbol that some
+  selected object leaves undefined, even when another selected object (here `box.v32ob`) defines it. Now a member is selected only
+  for a symbol that no selected object defines (classic Unix archive semantics; archives are still scanned after every plain object,
+  wherever they are named). Tests: `tests/run_tests.sh` (VA-5 archive block).
+- **Fix, linked symbol files.** `v32asld -g` (`OUTPUT.sym`) and `--symbols` now say what the single-file ones say. The
+  linker could not tell a file-local `.label` from a top-level one, so it guessed from the debug records: with a compiled object
+  in the link every code label that no record named was dropped, including the global asm functions of a hand-written object
+  (`bars.asm` of `examples/ch16-advanced/mixed`: `clamp` and `bar_height` were in `.debug` and not in `.sym`), and with no
+  compiled object every local `.loop` was a function (`F`). Now `v32as -C` marks file-local labels in the object (symbol flag 32,
+  `docs/OBJECT.md`) and the linker uses it: `.sym` has one row per top-level label, `F` when code follows (`__function_` removed
+  from the name) and `R` for data, functions first and then data, each by address, and a local label is no row and does not end a
+  function. `--symbols` leaves the local labels out, and `--symbols-all` (new in `v32asld`) lists them as `function.local`, both
+  as `v32as` does. Objects made before this change have no flag and list their locals under the mangled name (`_f__loop`) as
+  before. Tests: `tests/run_tests.sh` (the linked `.sym`, `--symbols` and `--symbols-all` equal the single-file ones).
+- **Diagnostics of the assembler carry the include and macro notes.** The README promised "included from here" and
+  "in expansion of macro" notes, but only the preprocessor's own errors had them: an unknown instruction, a bad operand or an
+  undefined label on a line that came from an `%include`d file, a macro or a `%rep` was reported at the right file and line and
+  nothing more. The preprocessor's line map (`srcloc_t`) now holds, for every line, the chain of notes (`srcnote_t`, shared by the
+  lines of the same origin and rebuilt only when the include or expansion stack changes), `report ()` of the assembler prints it
+  after the message (and after the `--map` note), and the postponed diagnostics (undefined label, `global` never defined)
+  keep the chain with the position they keep. The preprocessor's `vmsg` prints the same chain, so the two stages cannot drift
+  apart. Tests: `tests/run_tests.sh` (include, macro, `%rep`, undefined label, `--standard`, and no note for a clean include).
+- **Opt build: `v32as -E -P --keep-locals`.** The generated `Make.sh`/`Make.bat` ran `v32opt` on `v32as -E -P`, where every
+  file-local `.label` is renamed `function__label`: v32cc's `.for_1_start` under `__function_fill:` became
+  `__function_fill__for_1_start`, and `v32opt` takes every label that starts with `__function_` for a function entry, so each loop
+  became a function of its own and its loop, promotion and frame passes found nothing (`ck.c` of `examples/ch16-advanced/optimize`:
+  7 transformations and 1951 cycles a frame, against 55 and 790 on the compiler's own text). Measured by hand-editing the text,
+  the other difference of `-E` (the data `%define`s turned into numbers) does not matter: 55 and 790 with or without them, since
+  `v32opt` resolves integer `%define`s itself. Options considered: (1) run `v32opt` on the source when it has no directive `v32opt`
+  cannot read: the script would have to decide that at run time, from files it does not parse (includes), and hand-written code with a
+  `%macro` or `%if` would still need `-E`; (2) a `v32opt` flag: its README has none for this and the labels are `v32as`'s business;
+  (3) keep the local labels in the `-E` text. Chosen: (3), a new `-E` option `--keep-locals` that leaves `.names` as written (the
+  preprocessor still checks them and notes them, so "local label used before any global label" is still an error), and the script
+  passes it. Everything else `-E` does (macros, `%if`, `%rep`, `%include`, `%define`) stays, as `v32opt` cannot read those. The
+  text assembles to the same program, so the Opt build stays correct for hand-written assembly, which uses the same `.labels`. Checked
+  with `Make.sh` on 16 programs of `examples/` (hello, sprite, pong, snake, scroller, dodge, measure, gfx, regions, sound, tilemap,
+  tables, flowers, checksum, frames, macros): the screenshot of the plain and the Opt cartridge is identical for all but the four
+  that print their own cycle count (measure, tilemap, checksum, frames), and the Opt one is faster in every one but sprite, where it is a hair faster (for example pong 756 to
+  695 CPU cycles a frame); `ck.c` through the generated script: 1956 to 790. Tests: `tests/run_tests.sh` (`--keep-locals`),
+  `tests/rom_tests.sh` (the Pre file keeps `.labels`; goldens `Make.sh`, `Make.bat`).
+- **Version**: `20261128-dev`.
+
 ## 20261126-dev: release preparation
 
 - **Fix, `--standard`**: `-2147483648` (INT_MIN) is accepted again. The official assembler reads a decimal literal with `stoi`,

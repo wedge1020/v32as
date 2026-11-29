@@ -1,5 +1,5 @@
 '\" -*- coding: UTF-8 -*-
-.TH V32ASLD 1 "26 de noviembre de 2026" "v32asld 20261126-dev" "Manual del ensamblador de Vircon32"
+.TH V32ASLD 1 "28 de noviembre de 2026" "v32asld 20261128-dev" "Manual del ensamblador de Vircon32"
 .SH NOMBRE
 v32asld \- enlazador y archivador de objetos reubicables de v32as
 .SH SINOPSIS
@@ -57,6 +57,8 @@ pueden nombrarse como operandos o encontrarse con
 Se leen después de todos los objetos simples: un miembro se enlaza (se añade al final, en el
 orden en que se encuentra) solo cuando define un símbolo global que algún objeto seleccionado
 aún no tiene, y la exploración se repite hasta que no se incorpora nada más.
+Un símbolo que un objeto simple ya define no falta: ese objeto se enlaza tal cual, y el miembro que también lo define
+no se incorpora por él.
 .PP
 Los formatos de objeto y de archivo de biblioteca se describen en
 .I docs/OBJECT.md
@@ -133,15 +135,27 @@ los lectores deben saltarse las líneas que empiezan por
 .BI \-\-symbols= ARCHIVO
 Escribe
 .I 0xADDRESS,name,kind
-para cada etiqueta de cada objeto, ordenado por dirección.
+para cada etiqueta de nivel superior de cada objeto, ordenado por dirección, como lo escribe
+.BR "v32as \-\-symbols" .
 .I kind
 es
 .B F
 (sigue código) o
 .B D
 (datos).
-Las etiquetas locales aparecen con el nombre que les dio el ensamblador (por ejemplo
-.BR _f__loop ).
+Las
+.B .etiquetas
+locales al archivo se omiten salvo que se dé también
+.BR \-\-symbols\-all .
+.TP
+.B \-\-symbols\-all
+Con
+.BR \-\-symbols :
+lista también las etiquetas locales al archivo, como
+.IR function.local .
+(Un objeto hecho por un v32as anterior a 20261128 no puede decir cuáles son locales: aparecen con el nombre que
+les dio el ensamblador, por ejemplo
+.BR _f__loop .)
 .TP
 .BR \-r ", " \-\-relocs =\fIARCHIVO\fP , " \-\-emit\-relocs=" \fIARCHIVO\fP
 Escribe

@@ -91,9 +91,15 @@ printf '%%macro two 1\n  iadd %%1, 1\n  iadd %%1, 1\n%%endmacro\n%%title "M"\n_m
 "$BIN" --build-scripts mac.asm 2>/dev/null; ./Make.sh >"$T/run.log" 2>&1
 grep -q '^v32opt -O3 macPre.asm -o macOpt.asm' "$STUBLOG" && [ -f macPre.asm ] && ! grep -q '%' macPre.asm && grep -q 'mov R1, 5' macPre.asm && ! grep -q 'mov R1, 6' macPre.asm && ok || bad "v32opt reads the preprocessed source"
 [ -f bin/mac.v32 ] && [ -f bin/macOpt.v32 ] && ok || bad "a program with macros builds both cartridges"
-grep -q -- '-E -P -c mac.asm -o macPre.asm' Make.sh && ok || bad "the preprocessing step is in the script"
+grep -q -- '-E -P --keep-locals -c mac.asm -o macPre.asm' Make.sh && ok || bad "the preprocessing step is in the script"
+# a compiler's file-local labels reach the optimizer as written: "__function_f__for_1_start" would be a function of its own to it
+fresh
+printf '%%title "L"\n__function_f:\n  push BP\n.for_1_start:\n  iadd R0, 1\n  jmp .for_1_start\n.return:\n  pop BP\n  ret\n%%define N 3\n__function_g:\n.return:\n  mov R1, N\n  ret\n' > loc.asm
+"$BIN" --build-scripts loc.asm 2>/dev/null; ./Make.sh >"$T/run.log" 2>&1
+grep -q '^\.for_1_start:' locPre.asm && grep -q '^\.return:' locPre.asm && ! grep -q '__function_f__' locPre.asm && grep -q 'mov R1, 3' locPre.asm && ok || bad "v32opt reads the .labels as written"
+[ -f bin/loc.v32 ] && [ -f bin/locOpt.v32 ] && ok || bad "a program with .labels builds both cartridges"
 fresh; "$BIN" -g -D X=1 --build-scripts game.asm 2>/dev/null
-grep -q -- '-E -P -c -D X=1 game.asm -o gamePre.asm' Make.sh && ! grep -- '-E -P' Make.sh | grep -q -- '--debug' && ok || bad "the preprocessing step has -D but not -g"
+grep -q -- '-E -P --keep-locals -c -D X=1 game.asm -o gamePre.asm' Make.sh && ! grep -- '-E -P' Make.sh | grep -q -- '--debug' && ok || bad "the preprocessing step has -D but not -g"
 fresh; "$BIN" --build-scripts game.asm 2>/dev/null; printf '%%if\n' > game.asm
 ./Make.sh >"$T/run.log" 2>&1 && bad "a source that no longer assembles built" || { grep -q 'BUILD FAILED' "$T/run.log" && ok || bad "BUILD FAILED for a broken source"; }
 fresh; "$BIN" --build-scripts game.asm 2>/dev/null
@@ -164,6 +170,14 @@ fresh; "$BIN" --build-scripts --build-script-dir "$T/p/out" game.asm 2>/dev/null
 # ROM directives with a source that is included
 fresh; printf '%%texture T "gfx/bg.png"\n' > res.inc; printf '%%include "res.inc"\n_m: mov R0, T\n  hlt\n' > inc.asm
 "$BIN" --rom-xml inc.xml inc.asm 2>/dev/null; grep -q 'path="bg.vtex"' inc.xml && ok || bad "%texture inside an included file"
+
+# output folders that do not exist yet are created (-o, --rom-xml, -MD; the obj/ + bin/ layout)
+fresh; printf '%%title "T"\n_m: hlt\n' > o.asm
+"$BIN" -o obj/a/o.vbin --rom-xml obj/b/o.xml -MD o.asm 2>/dev/null && [ -s obj/a/o.vbin ] && [ -s obj/b/o.xml ] && [ -s obj/a/o.d ] && ok || bad "-o / --rom-xml / -MD create a missing output folder"
+"$BIN" -g -o deep/x/y/o.vbin o.asm 2>/dev/null && [ -s deep/x/y/o.vbin.debug ] && ok || bad "-g writes the .debug into a created folder"
+"$BIN" -E -o pre/o.asm o.asm 2>/dev/null && [ -s pre/o.asm ] && ok || bad "-E -o creates the folder"
+: > afile; "$BIN" -o afile/o.vbin o.asm 2>"$T/err" && bad "a file in the way of a folder accepted" || { grep -q "cannot write 'afile/o.vbin'" "$T/err" && ok || bad "message when a file is in the way"; }
+"$BIN" -C -o objs/o.v32ob o.asm 2>/dev/null && "${BIN%/*}/v32asld" -o out/o.vbin objs/o.v32ob 2>/dev/null && [ -s out/o.vbin ] && ok || bad "-C and v32asld -o create missing folders"
 
 echo "rom tests: passed $pass, failed $fail"
 [ "$fail" = 0 ]

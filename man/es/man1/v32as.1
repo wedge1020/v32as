@@ -1,5 +1,5 @@
 '\" -*- coding: UTF-8 -*-
-.TH V32AS 1 "26 de noviembre de 2026" "v32as 20261126-dev" "Manual del ensamblador de Vircon32"
+.TH V32AS 1 "28 de noviembre de 2026" "v32as 20261128-dev" "Manual del ensamblador de Vircon32"
 .SH NOMBRE
 v32as \- ensamblador para la consola Vircon32
 .SH SINOPSIS
@@ -13,6 +13,7 @@ v32as \- ensamblador para la consola Vircon32
 .br
 .B v32as \-E
 .RB [ \-P ]
+.RB [ \-\-keep\-locals ]
 .RI [ opciones ]
 .IR ARCHIVO ...
 .br
@@ -106,6 +107,8 @@ Da nombre al archivo de salida.
 Por defecto es el nombre del archivo de entrada con la extensión sustituida
 (véase más arriba), o la salida estándar cuando la entrada es la entrada
 estándar.
+Una carpeta de salida que no existe se crea, como para todo archivo que escribe
+.BR v32as .
 .TP
 .BR \-b ", " \-\-bios
 Ensambla para la BIOS: las direcciones empiezan en 0x10000000.
@@ -409,6 +412,23 @@ Con
 .BR \-E ,
 omite esos marcadores.
 .TP
+.B \-\-keep\-locals
+Con
+.BR \-E ,
+deja las
+.B .etiquetas
+locales al archivo como se escribieron, en lugar de renombrar
+.B .loop
+bajo
+.B __function_f:
+a
+.BR __function_f__loop .
+El texto se ensambla al mismo programa, y las etiquetas se comprueban igualmente.
+Los scripts de construcción generados lo usan, porque
+.B v32opt
+toma por función toda etiqueta que empieza por
+.BR __function_ .
+.TP
 .B \-Wredefine, \-Wno\-redefine
 Advierte (el valor por defecto) o no advierte cuando un
 .B %define
@@ -496,7 +516,7 @@ estructura
 y
 .IR obj/ ).
 Los scripts ejecutan, desde el optimizador en adelante:
-.B v32as \-E \-P
+.B v32as \-E \-P \-\-keep\-locals
 y
 .B v32opt \-O3
 (solo cuando está instalado, y recibe el código fuente preprocesado porque no conoce las macros ni los condicionales;
@@ -959,6 +979,18 @@ fuera de la RAM; un
 que redefine un nombre de
 .BR \-D ;
 una macro que tiene el mismo nombre que una instrucción.
+.PP
+Una línea que vino de un archivo
+.BR %include ,
+de una macro o de un
+.B %rep
+lleva las mismas notas lo encuentre el preprocesador o el propio ensamblador (una instrucción desconocida,
+un operando incorrecto, una etiqueta sin definir):
+.B file:line: note: included from here
+por cada nivel de inclusión,
+.B note: in expansion of macro 'X' (defined at file:line)
+por cada macro, y
+.B note: in %rep, iteration N.
 .PP
 Tras un error del preprocesador el programa no se ensambla, y no se añaden quejas
 de etiquetas sin definir.

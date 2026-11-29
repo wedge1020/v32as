@@ -40,7 +40,7 @@ All numbers are 32-bit little endian words.
 | version | 1 | `1` |
 | nwords, nsyms, nrels, ndbg, strsize | 5 | counts, and the string table size in bytes |
 | words | nwords | the program: code and data, addresses as assembled at base 0 |
-| symbols | 3 x nsyms | `name` (string offset), `value` (word offset, 0 if undefined), `flags` (1 defined, 2 global, 4 extern, 8 label followed by code, 16 datasym: version 2, value 0, defined, never moved) |
+| symbols | 3 x nsyms | `name` (string offset), `value` (word offset, 0 if undefined), `flags` (1 defined, 2 global, 4 extern, 8 label followed by code, 16 datasym: version 2, value 0, defined, never moved, 32 a file-local `.label`: written by `v32as -C` since 20261128, it lets `v32asld` leave the label out of `--symbols` and of `.sym`; an older object has no way to say it, and a reader must ignore a flag it does not know) |
 | relocations | 3 x nrels | `word` (index), `symbol` (index, or `0xFFFFFFFF`), `addend` |
 | debug | 3 x ndbg (4 x in version 2) | `word`, `file` (string offset), `line`: one per instruction; version 2 adds `func`, a string offset or `0xFFFFFFFF`, the function of a `--map` entry |
 | string table | strsize bytes | NUL terminated strings |
@@ -67,7 +67,8 @@ defined symbol, or the address of the global of that name for an `extern` one.
 | `-g[MODE]` | writes `FILE.debug` like `v32as -g` (`program`, `vbin`, `v32`); labels are every label of every object, local or global, and the lines are the sources' own |
 | `-r FILE`, `--emit-relocs FILE` | `index,0xVALUE[,C\|D]` for each word holding an address, as `v32as -r` (see the README for the format) |
 | `-R`, `--relocatable` | partial link: write one object (default `a.v32ob`) joining the inputs. Defined symbols keep their kind and move by their object's start, an `extern` that an input defines becomes a reference to the definition, the rest stay `extern`; relocations, datasyms and debug records are kept. Linking the result equals linking the inputs. Not with `-b -c -O -g -r --symbols --entry --v32x` |
-| `--symbols FILE` | `0xADDRESS,name,kind` for every label of every object (kind `F` code, `D` data), sorted by address; local labels appear under the name the assembler gave them (`_f__loop`) |
+| `--symbols FILE` | `0xADDRESS,name,kind` for every top-level label of every object (kind `F` code follows, `D` data), sorted by address, as `v32as --symbols`; labels with flag 32 (file-local) are left out |
+| `--symbols-all` | with `--symbols`: the file-local labels too, as `function.local` (the owner is the longest top-level label of the object that the mangled name starts with, followed by `__`); an object without flag 32 lists them under the name the assembler gave them (`_f__loop`) |
 | `--entry SYMBOL` | the program starts at a global label: unless it is the first word of the first object, a two-word `jmp SYMBOL` is placed in front of everything (it appears in `-r`) |
 | `-L DIR`, `-l NAME` | archives `DIR/NAME.v32a`, else `DIR/libNAME.a` (`.` is always searched last) |
 | `--v32x --data WORDS` | write a V32X executable instead of a VBIN: 8 words (`0x58323356`, version 1, 8, text words, data words, entry offset, origin, 0) and then the image, byte for byte what `v32as --origin ... --v32x --v32x-data N` makes from the joined source. The origin is the base, default `0x100000` (`WINDOW_BASE`; `-O` changes it, `-b`/`-c` and `-g vbin|v32` are refused). `--entry` is then a global label or a word offset into the image (default 0), goes into the header and adds no jump; it must lie inside the image |
@@ -81,7 +82,8 @@ defined by two objects, a file that is not an object or is truncated or inconsis
 
 `v32asld -A libx.a a.v32ob b.v32ob` bundles objects. Operands that are archives, and `-l` ones, are read after
 all plain objects; a member is linked in (appended, in the order found) only when it defines a global that some
-selected object still lacks, and the scan repeats until nothing more is pulled in.
+selected object still lacks, and the scan repeats until nothing more is pulled in. "Lacks" counts every plain object: a symbol that
+an object given on the command line defines is not lacking, so a member that also defines it is not pulled in (and no duplicate is reported).
 
 | field | size | |
 |---|---|---|

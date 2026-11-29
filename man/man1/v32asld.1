@@ -1,4 +1,4 @@
-.TH V32ASLD 1 "2026-11-26" "v32asld 20261126-dev" "Vircon32 assembler manual"
+.TH V32ASLD 1 "2026-11-28" "v32asld 20261128-dev" "Vircon32 assembler manual"
 .SH NAME
 v32asld \- linker and archiver for v32as relocatable objects
 .SH SYNOPSIS
@@ -57,6 +57,8 @@ may be named as operands or found with
 They are read after all plain objects: a member is linked in (appended, in the
 order found) only when it defines a global symbol that some selected object
 still lacks, and the scan repeats until nothing more is pulled in.
+A symbol that a plain object already defines is not lacking: that object is linked as it is, and
+the member that also defines it is not pulled in for it.
 .PP
 The object and archive formats are described in
 .I docs/OBJECT.md
@@ -134,15 +136,29 @@ readers must skip lines that start with
 .BI \-\-symbols= FILE
 Write
 .I 0xADDRESS,name,kind
-for every label of every object, sorted by address.
+for every top\-level label of every object, sorted by address, as
+.B v32as \-\-symbols
+writes it.
 .I kind
 is
 .B F
 (code follows) or
 .B D
 (data).
-Local labels appear under the name the assembler gave them (for example
-.BR _f__loop ).
+File\-local
+.B .labels
+are left out unless
+.B \-\-symbols\-all
+is given too.
+.TP
+.B \-\-symbols\-all
+With
+.BR \-\-symbols :
+also list the file\-local labels, as
+.IR function.local .
+(An object made by a v32as older than 20261128 cannot say which labels are local: they appear under the name
+the assembler gave them, for example
+.BR _f__loop .)
 .TP
 .BR \-r ", " \-\-relocs =\fIFILE\fP , " \-\-emit\-relocs=" \fIFILE\fP
 Write

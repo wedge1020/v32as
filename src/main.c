@@ -63,6 +63,7 @@ typedef struct
     int          no_warn;           // -w
     int          preprocess;        // -E: stop after preprocessing
     int          no_markers;        // -P: no line markers in -E output
+    int          keep_local_names;  // --keep-locals: -E leaves file-local .labels as written
     const char  *output;
     int          object;            // -C: write a relocatable object
     const char  *relocs;            // -r FILE: list of address-holding words
@@ -159,6 +160,8 @@ static void  usage (FILE *fp)
            "  -I, --include=DIR    add DIR to the %include and datafile search path\n"
            "  -E, --preprocess     only run the preprocessor and print the result\n"
            "  -P                   with -E: omit the '# LINE \"FILE\"' markers\n"
+           "      --keep-locals    with -E: leave the file-local .labels as written (not\n"
+           "                       renamed to function__label), as v32opt reads them\n"
            "      --standard       the official 'assemble' exactly: no language extensions,\n"
            "                       no extended preprocessor, the official -v messages\n"
            "\n", fp);
@@ -950,7 +953,7 @@ static int  write_deps (const options_t *opt, const char **files, int nfiles, pp
         }
     }
 
-    fp = fopen (path, "w");
+    fp = v32_fopen_out (path, "w");
 
     if (fp == NULL)
     {
@@ -1230,6 +1233,7 @@ int  main (int  argc, char **argv)
         { "rom-xml-opt", required_argument, 0, 1011 },
         { "build-scripts", optional_argument, 0, 1012 },
         { "no-build-scripts", no_argument, 0, 1013 },
+        { "keep-locals", no_argument,    0, 1015 },
         { "build-script-dir", required_argument, 0, 1014 },
         { "binary",   no_argument,       0, 'B' },
         { "debug",    optional_argument, 0, 'g' },
@@ -1342,6 +1346,7 @@ int  main (int  argc, char **argv)
             case 1012: opt.build_scripts = 1;  opt.script_formats = optarg;  break;
             case 1013: opt.build_scripts = -1;    break;
             case 1014: opt.script_dir = optarg;   break;
+            case 1015: opt.keep_local_names = 1;  break;
             case 1005:
             {
                 char  *spec = malloc (strlen (optarg) + 2);
@@ -1692,7 +1697,8 @@ int  main (int  argc, char **argv)
     pp_set_standard (pp, opt.standard);
     pp_set_warnings (pp, !opt.no_warn);
     pp_set_redefine_warning (pp, !opt.no_redefine && !opt.standard);
-    pp_set_keep_locals (pp, opt.debug || opt.symbols != NULL);      // the names of file-local labels: only -g and --symbols read them
+    pp_set_keep_local_names (pp, opt.keep_local_names);
+    pp_set_keep_locals (pp, opt.debug || opt.symbols != NULL || opt.object);      // the names of file-local labels: -g, --symbols and -C (flag 32 of the object) read them
     pp_set_target   (pp, opt.bios ? "BIOS" : (opt.cart ? "CART" : (opt.origin_set ? "ORIGIN" : "NONE")),
                      opt.origin_set ? opt.origin : (opt.bios ? BIOS_BASE : (opt.cart ? CART_BASE : 0)));
 
@@ -1741,7 +1747,7 @@ int  main (int  argc, char **argv)
     // text output goes out as the assembly proceeds; binary output only after success
     if (opt.output != NULL && !opt.binary)
     {
-        out = fopen (opt.output, "w");
+        out = v32_fopen_out (opt.output, "w");
 
         if (out == NULL)
         {
@@ -1910,7 +1916,7 @@ int  main (int  argc, char **argv)
 
         if (opt.output != NULL)
         {
-            out = fopen (opt.output, "wb");
+            out = v32_fopen_out (opt.output, "wb");
 
             if (out == NULL)
             {
@@ -1933,7 +1939,7 @@ int  main (int  argc, char **argv)
             opt.v32x_data = f.found ? f.value : 0;
         }
 
-        if (rc == 0 && (opt.object ? asm_write_object (&a, out)
+        if (rc == 0 && (opt.object ? asm_write_object (&a, out, local_is, pp)
                                    : opt.v32x ? write_v32x (&a, out, opt.origin, opt.v32x_data)
                                               : asm_write_vbin (&a, out)) != 0)
         {
@@ -1952,7 +1958,7 @@ int  main (int  argc, char **argv)
         FILE   *dfp;
 
         sprintf (path, "%s.debug", opt.output);
-        dfp = fopen (path, "w");
+        dfp = v32_fopen_out (path, "w");
 
         if (dfp == NULL
             || (asm_cmap_loaded () ? asm_write_debug_map (&a, dfp, opt.debug_mode)
@@ -1979,7 +1985,7 @@ int  main (int  argc, char **argv)
 
         if (asm_vars_finish (&a) > 0)
         {
-            FILE  *vfp = fopen (path, "w");
+            FILE  *vfp = v32_fopen_out (path, "w");
 
             if (vfp == NULL || asm_write_vars (&a, vfp, opt.debug_mode) != 0)
             {
@@ -2009,7 +2015,7 @@ int  main (int  argc, char **argv)
 
         sprintf (path, "%s.sym", opt.output);
         pp_each_define (pp, collect_vsym_variable, &ex);
-        yfp = fopen (path, "w");
+        yfp = v32_fopen_out (path, "w");
 
         if (yfp == NULL || asm_write_vsym (&a, yfp, local_is, pp, ex.v, ex.n) != 0)
         {
@@ -2028,7 +2034,7 @@ int  main (int  argc, char **argv)
 
     if (rc == 0 && opt.binary && opt.relocs)
     {
-        FILE  *rfp = fopen (opt.relocs, "w");
+        FILE  *rfp = v32_fopen_out (opt.relocs, "w");
 
         if (rfp == NULL || asm_write_relocs (&a, rfp) != 0)
         {
@@ -2046,7 +2052,7 @@ int  main (int  argc, char **argv)
     if (rc == 0 && opt.symbols)
     {
         symbols_t  ex = { 0 };
-        FILE      *sfp = fopen (opt.symbols, "w");
+        FILE      *sfp = v32_fopen_out (opt.symbols, "w");
 
         if (sfp == NULL)
         {

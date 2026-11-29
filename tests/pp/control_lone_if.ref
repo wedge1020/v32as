@@ -1,0 +1,11 @@
+  mov R0, 1
+  jf R0, _a
+  mov R1, 2
+_a:
+  jf R1, _b
+  mov R2, 3
+  jmp _c
+_b:
+  mov R2, 4
+_c:
+  hlt

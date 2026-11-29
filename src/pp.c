@@ -329,6 +329,10 @@ struct pp
     size_t     nmap;
     size_t     capmap;
 
+    unsigned          gen;          // bumped whenever the include/expansion stack changes: the notes are made again after that
+    unsigned          notes_gen;
+    const srcnote_t  *notes;
+
     unsigned   errors;
 
     // configuration
@@ -347,6 +351,7 @@ struct pp
     // of the global label it was written under.  Only noted when something reads them afterwards (keep_locals: -g, --symbols).
     struct local { char *mangled; char *display; size_t glen; }  *locals;
     int        keep_locals;
+    int        keep_local_names;            // --keep-locals: the output text has the .labels as written (-E for v32opt)
     size_t     nlocals;
     size_t     caplocals;
     int        locals_sorted;
@@ -844,6 +849,11 @@ static struct local  *local_find (pp_t *p, const char *mangled)
 
 // Whether the preprocessor noted file-local labels at all: only when the output wants them afterwards (-g, --symbols), the
 // names are not kept otherwise (the assembler has the mangled ones as its symbols)
+void  pp_set_keep_local_names (pp_t *p, int on)
+{
+    p -> keep_local_names = on;
+}
+
 void  pp_set_keep_locals (pp_t *p, int on)
 {
     p -> keep_locals = on;
@@ -1020,6 +1030,7 @@ static frame_t  *frame_push (pp_t *p, const char *name)
     }
 
     p -> frames[p -> nframes++] = f;
+    p -> gen++;
 
     return (f);
 }
@@ -1028,6 +1039,7 @@ static void  frame_pop (pp_t *p)
 {
     frame_t  *f = p -> frames[--p -> nframes];
 
+    p -> gen++;
     free (f -> cond);
     free (f -> canon);
     free (f);
@@ -1043,10 +1055,119 @@ static int  frame_active (const frame_t *f)
 // Diagnostics: file:line:col: error: text (the same shape as the assembler's own),
 // followed by the include chain
 //
+// The notes of the line being processed: the macros and %reps being expanded (innermost first), then the %include chain.
+// NULL when the line is the main file's own.  Made once per state of the stacks (p -> gen) and kept for ever, since
+// the lines of the line map point to them.
+static const srcnote_t  *notes_now (pp_t *p)
+{
+    frame_t    *f = frame_top (p);
+    srcnote_t  *head = NULL, *tail = NULL;
+    int         k;
+
+    if (p -> nframes <= 1 && p -> nctx == 0)
+    {
+        return (NULL);
+    }
+
+    if (p -> notes_gen == p -> gen + 1)
+    {
+        return (p -> notes);
+    }
+
+    for (k = p -> nctx - 1; k >= -(p -> nframes - 1); k--)
+    {
+        srcnote_t  *n;
+
+        if (k >= 0 && k < p -> nctx - 6 && k > 5 && k != p -> nctx - 7)
+        {
+            continue;                           // the middle of a deep expansion is left out
+        }
+
+        n = xrealloc (NULL, sizeof (*n));
+        memset (n, 0, sizeof (*n));
+
+        if (k >= 0)
+        {
+            const ctx_t  *c = &p -> ctx[k];
+
+            n -> file = f -> name;
+            n -> line = c -> line;
+
+            if (k < p -> nctx - 6 && k > 5)
+            {
+                n -> kind = SRCNOTE_MORE;
+                n -> n    = p -> nctx - 12;
+            }
+            else if (c -> kind == CTX_MACRO)
+            {
+                n -> kind  = SRCNOTE_MACRO;
+                n -> name  = c -> m -> name;
+                n -> dfile = c -> m -> dfile;
+                n -> dline = c -> m -> dline;
+            }
+            else
+            {
+                n -> kind = SRCNOTE_REP;
+                n -> n    = c -> iter;
+            }
+        }
+        else
+        {
+            const frame_t  *pf = p -> frames[p -> nframes - 2 + (k + 1)];       // k = -1: the parent, -2: its parent, ...
+
+            n -> kind = SRCNOTE_INCLUDE;
+            n -> file = pf -> name;
+            n -> line = pf -> line;
+        }
+
+        if (tail != NULL)  { tail -> next = n; }
+        else               { head = n; }
+
+        tail = n;
+    }
+
+    p -> notes     = head;
+    p -> notes_gen = p -> gen + 1;
+
+    return (head);
+}
+
+void  pp_notes_each (const srcnote_t *n, void (*fn) (void *ud, const char *text), void *ud)
+{
+    char  buf[1024];
+
+    for (; n != NULL; n = n -> next)
+    {
+        switch (n -> kind)
+        {
+            case SRCNOTE_MACRO:
+                snprintf (buf, sizeof (buf), "%s:%d: note: in expansion of macro '%s' (defined at %s:%d)", n -> file, n -> line,
+                          n -> name, n -> dfile, n -> dline);
+                break;
+            case SRCNOTE_REP:
+                snprintf (buf, sizeof (buf), "%s:%d: note: in %%rep, iteration %d", n -> file, n -> line, n -> n);
+                break;
+            case SRCNOTE_MORE:
+                snprintf (buf, sizeof (buf), "%s:%d: note: ... %d more expansion levels ...", n -> file, n -> line, n -> n);
+                break;
+            default:
+                snprintf (buf, sizeof (buf), "%s:%d: note: included from here", n -> file, n -> line);
+                break;
+        }
+
+        fn (ud, buf);
+    }
+}
+
+static void  note_to_stderr (void *ud, const char *text)
+{
+    (void) ud;
+    fprintf (stderr, "%s\n", text);
+}
+
 static void  vmsg (pp_t *p, const char *kind, int line, int col, const char *fmt, va_list ap)
 {
     frame_t  *f = frame_top (p);
-    int       k;
 
     fflush (stdout);
 
@@ -1064,37 +1185,7 @@ static void  vmsg (pp_t *p, const char *kind, int line, int col, const char *fmt
 
     asm_cmap_note (f -> name, line);            // --map: the C line this assembly line came from
 
-    for (k = p -> nctx - 1; k >= 0; k--)
-    {
-        const ctx_t  *c = &p -> ctx[k];
-
-        if (k < p -> nctx - 6 && k > 5)
-        {
-            if (k == p -> nctx - 7)
-            {
-                fprintf (stderr, "%s:%d: note: ... %d more expansion levels ...\n", f -> name, c -> line,
-                         p -> nctx - 12);
-            }
-
-            continue;
-        }
-
-        if (c -> kind == CTX_MACRO)
-        {
-            fprintf (stderr, "%s:%d: note: in expansion of macro '%s' (defined at %s:%d)\n", f -> name,
-                     c -> line, c -> m -> name, c -> m -> dfile, c -> m -> dline);
-        }
-        else
-        {
-            fprintf (stderr, "%s:%d: note: in %%rep, iteration %d\n", f -> name, c -> line, c -> iter);
-        }
-    }
-
-    for (k = p -> nframes - 2; k >= 0; k--)
-    {
-        fprintf (stderr, "%s:%d: note: included from here\n", p -> frames[k] -> name,
-                 p -> frames[k] -> line);
-    }
+    pp_notes_each (notes_now (p), note_to_stderr, NULL);
 }
 
 static void  pp_error_at (pp_t *p, int line, int col, const char *fmt, ...)
@@ -2337,7 +2428,7 @@ static int  localize (pp_t *p, const buf_t *in, buf_t *out)
     return (0);
 }
 
-static void  map_push (pp_t *p, const char *file, int line, int expanded)
+static void  map_push (pp_t *p, const char *file, int line, int expanded, const srcnote_t *notes)
 {
     if (p -> nmap == p -> capmap)
     {
@@ -2348,6 +2439,7 @@ static void  map_push (pp_t *p, const char *file, int line, int expanded)
     p -> map[p -> nmap].file     = file;
     p -> map[p -> nmap].line     = line;
     p -> map[p -> nmap].expanded = expanded;
+    p -> map[p -> nmap].notes    = notes;
     p -> nmap++;
 }
 
@@ -2393,16 +2485,23 @@ static void  emit_line (pp_t *p, frame_t *f, const char *s, size_t n)
             return;
         }
 
-        if (loc.len != b.len || memcmp (loc.s ? loc.s : "", b.s, b.len) != 0)
+        if (p -> keep_local_names)
         {
-            changed = 1;
+            free (loc.s);                       // localize () has checked the line and noted the names; the text stays as written
         }
-
-        free (b.s);
-        b = loc;
-        if (b.s == NULL)
+        else
         {
-            buf_init (&b, "", 0);
+            if (loc.len != b.len || memcmp (loc.s ? loc.s : "", b.s, b.len) != 0)
+            {
+                changed = 1;
+            }
+
+            free (b.s);
+            b = loc;
+            if (b.s == NULL)
+            {
+                buf_init (&b, "", 0);
+            }
         }
     }
 
@@ -2413,6 +2512,7 @@ static void  emit_line (pp_t *p, frame_t *f, const char *s, size_t n)
         where.file     = f -> name;
         where.line     = f -> line;
         where.expanded = changed || p -> nctx > 0;
+        where.notes    = notes_now (p);
         p -> nsunk++;
         p -> sink (p -> sink_ud, b.s != NULL ? b.s : "", b.len, &where);
     }
@@ -2420,7 +2520,7 @@ static void  emit_line (pp_t *p, frame_t *f, const char *s, size_t n)
     {
         buf_put (&p -> out, b.s, b.len);
         buf_put (&p -> out, "\n", 1);
-        map_push (p, f -> name, f -> line, changed || p -> nctx > 0);
+        map_push (p, f -> name, f -> line, changed || p -> nctx > 0, notes_now (p));
     }
 
     free (b.s);
@@ -3630,6 +3730,7 @@ static ctx_t  *ctx_push (pp_t *p, int kind, frame_t *f)
     }
 
     c = &p -> ctx[p -> nctx++];
+    p -> gen++;
     memset (c, 0, sizeof (*c));
     c -> kind        = kind;
     c -> start_ncond = f -> ncond;
@@ -3719,6 +3820,7 @@ static void  ctx_leave (pp_t *p, frame_t *f)
 
     free_args (c -> args, c -> nargs);
     p -> nctx--;
+    p -> gen++;
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////
@@ -4132,6 +4234,7 @@ static void  exec_rep (pp_t *p, frame_t *f, long count, char **line, const int *
         unsigned  errors = p -> errors;
 
         p -> ctx[p -> nctx - 1].iter = (int) it;
+        p -> gen++;
         feed_lines (p, f, line, lineno, n, ++p -> serial);
         ctx_balance (p, f);
 
@@ -5864,6 +5967,13 @@ static void  process_line (pp_t *p, const char *s, size_t n)
 
     // "%eval(...)" at the start of a line is source text that happens to begin with an
     // expression, not a directive
+    // a "%$name" line in a skipped branch is text, not a directive: with no context open (an ENDIF that has just
+    // %pop'ed, then an %elifctx branch holding "%$end:") it is left as it is and must simply be skipped
+    if (i + 1 < n && s[i] == '%' && s[i + 1] == '$' && !frame_active (f))
+    {
+        return;
+    }
+
     if (i < n && s[i] == '%' && !(!p -> standard && inline_eval_paren (s, n, i)))
     {
         directive (p, f, s, n, i);

@@ -1,4 +1,4 @@
-.TH V32AS 1 "2026-11-26" "v32as 20261126-dev" "Vircon32 assembler manual"
+.TH V32AS 1 "2026-11-28" "v32as 20261128-dev" "Vircon32 assembler manual"
 .SH NAME
 v32as \- assembler for the Vircon32 console
 .SH SYNOPSIS
@@ -12,6 +12,7 @@ v32as \- assembler for the Vircon32 console
 .br
 .B v32as \-E
 .RB [ \-P ]
+.RB [ \-\-keep\-locals ]
 .RI [ options ]
 .IR FILE ...
 .br
@@ -102,6 +103,9 @@ Options may be placed before or after the file names.
 Name the output file.
 The default is the input file name with the extension replaced (see above), or
 standard output when the input is standard input.
+A missing output folder is created, as for every file
+.B v32as
+writes.
 .TP
 .BR \-b ", " \-\-bios
 Assemble for the BIOS: addresses start at 0x10000000.
@@ -401,6 +405,24 @@ With
 .BR \-E ,
 omit those markers.
 .TP
+.B \-\-keep\-locals
+With
+.BR \-E ,
+leave the file\-local
+.B .labels
+as written, instead of renaming
+.B .loop
+under
+.B __function_f:
+to
+.BR __function_f__loop .
+The text assembles to the same program, and the labels are checked all the same.
+The generated build scripts use it, because
+.B v32opt
+takes every label that starts with
+.B __function_
+for a function.
+.TP
 .B \-Wredefine, \-Wno\-redefine
 Warn (the default) or do not warn when a
 .B %define
@@ -489,7 +511,7 @@ and
 .I obj/
 layout).
 The scripts run, from the optimizer on:
-.B v32as \-E \-P
+.B v32as \-E \-P \-\-keep\-locals
 and
 .B v32opt \-O3
 (only when it is installed, and given the preprocessed source because it does not know macros or conditionals;
@@ -950,6 +972,18 @@ outside RAM; a
 that redefines a
 .B \-D
 name; a macro that has the same name as an instruction.
+.PP
+A line that came from an
+.BR %include d
+file, a macro or a
+.B %rep
+carries the same notes whoever finds the problem, the preprocessor or the assembler itself (an unknown instruction,
+a bad operand, an undefined label):
+.B file:line: note: included from here
+for each level of inclusion,
+.B note: in expansion of macro 'X' (defined at file:line)
+for each macro, and
+.B note: in %rep, iteration N.
 .PP
 After a preprocessor error the program is not assembled, and no undefined
 label complaints are added.

@@ -1,5 +1,5 @@
 '\" -*- coding: UTF-8 -*-
-.TH V32ASLD 1 "26 novembre 2026" "v32asld 20261126-dev" "Manuel de l'assembleur Vircon32"
+.TH V32ASLD 1 "28 novembre 2026" "v32asld 20261128-dev" "Manuel de l'assembleur Vircon32"
 .SH NOM
 v32asld \- éditeur de liens et archiveur pour les objets relogeables de v32as
 .SH SYNOPSIS
@@ -59,6 +59,8 @@ Elles sont lues après tous les objets simples : un membre est lié (ajouté, da
 l'ordre où il est trouvé) seulement lorsqu'il définit un symbole global qui
 manque encore à un objet sélectionné, et l'examen se répète jusqu'à ce que plus
 rien ne soit ajouté.
+Un symbole qu'un objet simple définit déjà ne manque pas : cet objet est lié tel quel, et le membre qui le définit
+aussi n'est pas ajouté pour lui.
 .PP
 Les formats d'objet et d'archive sont décrits dans
 .I docs/OBJECT.md
@@ -137,16 +139,28 @@ les lecteurs doivent ignorer les lignes qui commencent par
 .BI \-\-symbols= FICHIER
 Écrit
 .I 0xADRESSE,nom,genre
-pour chaque étiquette de chaque objet, triées par adresse.
+pour chaque étiquette de premier niveau de chaque objet, triées par adresse, comme l'écrit
+.BR "v32as \-\-symbols" .
 .I genre
 est
 .B F
 (du code suit) ou
 .B D
 (des données).
-Les étiquettes locales apparaissent sous le nom que l'assembleur leur a donné
-(par exemple
-.BR _f__loop ).
+Les
+.B .étiquettes
+locales au fichier sont omises sauf si
+.B \-\-symbols\-all
+est donné aussi.
+.TP
+.B \-\-symbols\-all
+Avec
+.BR \-\-symbols :
+liste aussi les étiquettes locales au fichier, sous la forme
+.IR function.local .
+(Un objet fait par un v32as antérieur à 20261128 ne peut pas dire lesquelles sont locales : elles apparaissent sous
+le nom que l'assembleur leur a donné, par exemple
+.BR _f__loop .)
 .TP
 .BR \-r ", " \-\-relocs =\fIFICHIER\fP , " \-\-emit\-relocs=" \fIFICHIER\fP
 Écrit

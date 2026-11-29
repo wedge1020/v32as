@@ -20,3 +20,6 @@
   float 8.0
   float 0.3
   mov R14, 1
+  integer 10, -1, 10, -3
+  mov R15, 16777220
+  float 2.0

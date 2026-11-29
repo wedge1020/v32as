@@ -194,6 +194,43 @@ for n in am al au; do "$BIN" -C -o "$T/$n.v32ob" "$T/$n.asm" 2>/dev/null; done
 "$LD" --v32x --data 1 --entry 99 -o "$T/x.x" "$T/am.v32ob" "$T/al.v32ob" 2>/dev/null && bad "--v32x entry outside the image" || ok
 mkdir -p "$T/lib"; cp "$T/libx.a" "$T/lib/x.v32a"
 "$LD" -o "$T/ar4.vbin" "$T/am.v32ob" -L "$T/lib" -l x 2>/dev/null && cmp -s "$T/ar1.vbin" "$T/ar4.vbin" && ok || bad "-l finds NAME.v32a"
+# an archive member is linked only for a symbol that is still undefined: one that an object given before it defines is not a reason
+"$LD" -o "$T/ax.vbin" "$T/am.v32ob" "$T/al.v32ob" "$T/libx.a" 2>"$T/err" && cmp -s "$T/ax.vbin" "$T/ar1.vbin" && ok || bad "an archive member that defines what an earlier object defines is not linked"
+"$LD" -o "$T/ax2.vbin" "$T/al.v32ob" "$T/am.v32ob" "$T/libx.a" 2>/dev/null && ok || bad "the same, with the defining object first"
+"$LD" -o "$T/ax3.vbin" "$T/am.v32ob" "$T/libx.a" "$T/al.v32ob" 2>/dev/null && cmp -s "$T/ax3.vbin" "$T/ar1.vbin" && ok || bad "archives are scanned after every object, wherever they are named"
+# the linked .sym and --symbols: the same rows as the single-file ones (top-level labels only, F for code and R for data, no
+# "__function_", file-local labels neither rows nor the end of a function)
+printf 'global __function_main\nextern __function_clamp\n__function_main:\n  push BP\n.again:\n  call __function_clamp\n  jmp .again\n_table:\n  integer 1, 2\n' > "$T/sy1.asm"
+printf 'global __function_clamp\n__function_clamp:\n  imax R0, R1\n.done:\n  ret\n_loop_label:\n  iadd R0, 1\n  jmp _loop_label\n' > "$T/sy2.asm"
+printf '__function_main:\n  push BP\n.again:\n  call __function_clamp\n  jmp .again\n_table:\n  integer 1, 2\n__function_clamp:\n  imax R0, R1\n.done:\n  ret\n_loop_label:\n  iadd R0, 1\n  jmp _loop_label\n' > "$T/syall.asm"
+"$BIN" -C -o "$T/sy1.v32ob" "$T/sy1.asm" 2>/dev/null; "$BIN" -C -o "$T/sy2.v32ob" "$T/sy2.asm" 2>/dev/null
+"$LD" -g -o "$T/syl.vbin" --symbols "$T/syl.txt" "$T/sy1.v32ob" "$T/sy2.v32ob" 2>/dev/null
+"$BIN" --cart -g -B -o "$T/sys.vbin" "$T/syall.asm" 2>/dev/null
+[ "$(cut -d, -f1-4 "$T/syl.vbin.sym")" = "$(cut -d, -f1-4 "$T/sys.vbin.sym")" ] && grep -q '^F,clamp,' "$T/syl.vbin.sym" && ! grep -q 'again\|done' "$T/syl.vbin.sym" && ok || bad "the linked .sym equals the single-file one"
+"$BIN" --cart -B --symbols "$T/sys.txt" -o "$T/sys.vbin" "$T/syall.asm" 2>/dev/null
+cmp -s "$T/syl.txt" "$T/sys.txt" && ! grep -q 'again' "$T/syl.txt" && ok || bad "the linked --symbols equals the single-file one"
+"$LD" --symbols-all --symbols "$T/syla.txt" -o "$T/syl.vbin" "$T/sy1.v32ob" "$T/sy2.v32ob" 2>/dev/null
+"$BIN" --cart -B --symbols-all --symbols "$T/sysa.txt" -o "$T/sys.vbin" "$T/syall.asm" 2>/dev/null
+cmp -s "$T/syla.txt" "$T/sysa.txt" && grep -q '__function_main.again,F' "$T/syla.txt" && ok || bad "the linked --symbols-all equals the single-file one"
+# assembler diagnostics carry the include chain and the macro notes, as the preprocessor's do
+mkdir -p "$T/dn"
+printf '  mov R0, 1\n  bogus R1\n  jmp _nowhere\n' > "$T/dn/in.inc"
+printf '%%macro BAD 0\n  frob R2\n%%endmacro\n%%include "in.inc"\n_m:\n  BAD\n%%rep 2\n  zork R1\n%%endrep\n  hlt\n' > "$T/dn/n.asm"
+( cd "$T/dn" && "$BIN" --cart -o n.vbin n.asm 2> n.err )
+grep -A1 "^in.inc:2:3: error: unknown identifier 'bogus'" "$T/dn/n.err" | grep -q '^n.asm:4: note: included from here' && ok || bad "an assembler error in an include has the include note"
+grep -A1 "^in.inc:3:3: error: undefined label '_nowhere'" "$T/dn/n.err" | grep -q '^n.asm:4: note: included from here' && ok || bad "undefined label in an include has the include note"
+grep -A1 "^n.asm:6: error: unknown identifier 'frob'" "$T/dn/n.err" | grep -q "^n.asm:6: note: in expansion of macro 'BAD' (defined at n.asm:1)" && ok || bad "an assembler error in a macro has the expansion note"
+grep -A1 "^n.asm:8: error: unknown identifier 'zork'" "$T/dn/n.err" | grep -q '^n.asm:9: note: in %rep, iteration 1' && ok || bad "an assembler error in a %rep has the iteration note"
+printf '%%include "in.inc"\n' > "$T/dn/s.asm"
+( cd "$T/dn" && "$BIN" --cart -o s.vbin --standard s.asm 2>&1 | grep -q "note: included from here" ) && ok || bad "--standard: the include note"
+printf '  mov R0, 1\n' > "$T/dn/w.inc"; printf '%%include "w.inc"\n  hlt\n' > "$T/dn/w.asm"
+( cd "$T/dn" && "$BIN" --cart -o w.vbin w.asm 2>&1 | grep -q 'note' ) && bad "a clean include gives no note" || ok
+# -E --keep-locals: the .labels stay as written (what v32opt reads), and the text assembles to the same program
+printf '__function_f:\n  push BP\n.loop:\n  iadd R0, 1\n  jmp .loop\n__function_g:\n.loop:\n  jmp .loop\n' > "$T/kl.asm"
+"$BIN" -E -P --keep-locals "$T/kl.asm" > "$T/kl.out" 2>/dev/null && [ "$(grep -c '^\.loop:' "$T/kl.out")" = 2 ] && ! grep -q '__loop' "$T/kl.out" && ok || bad "-E --keep-locals keeps .labels"
+"$BIN" -E -P "$T/kl.asm" 2>/dev/null | grep -q '^__function_f__loop:' && ok || bad "-E without --keep-locals renames them"
+"$BIN" --cart -B -o "$T/kl1.vbin" "$T/kl.asm" 2>/dev/null; "$BIN" --cart -B -o "$T/kl2.vbin" "$T/kl.out" 2>/dev/null; cmp -s "$T/kl1.vbin" "$T/kl2.vbin" && ok || bad "the --keep-locals text assembles to the same program"
+printf '.x:\n  hlt\n' > "$T/kl3.asm"; "$BIN" -E --keep-locals "$T/kl3.asm" 2>&1 | grep -q 'before any global label' && ok || bad "--keep-locals still checks the .labels"
 # VA-1 bug: a symbol's datasym flag was never initialised, so code relocations came out as ',D' (poisoned heap shows it)
 for pert in 0 165 90; do
   ( cd reloc && MALLOC_PERTURB_=$pert "$BIN" -w -o "$T/k.vbin" -r "$T/k.rel" kind_D.asm ) 2>/dev/null
@@ -405,9 +442,10 @@ fail=$((fail + $(grep -c '^FAIL' "$T/locout")))
   for o in "x.asm" "-o x.vbin" "-E" "-B" "-C" "-g" "-s"; do
     "$BIN" -i $o </dev/null >/dev/null 2>&1; [ $? -eq 2 ] && echo ok || echo "FAIL: -i $o is a usage error"
   done
-  # an output file that cannot be written is status 2 (it used to crash in fclose (NULL))
-  printf 'mov R0, 1\n' > "$T/w.asm"
-  "$BIN" -o "$T/no/such/dir/w.vbin" "$T/w.asm" >/dev/null 2>&1; [ $? -eq 2 ] && echo ok || echo "FAIL: unwritable output is status 2"
+  # an output file that cannot be written is status 2 (it used to crash in fclose (NULL)); a missing folder is
+  # created since 20261128-dev, so the unwritable path goes through a plain file
+  printf 'mov R0, 1\n' > "$T/w.asm"; : > "$T/plainfile"
+  "$BIN" -o "$T/plainfile/dir/w.vbin" "$T/w.asm" >/dev/null 2>&1; [ $? -eq 2 ] && echo ok || echo "FAIL: unwritable output is status 2"
   # release audit: a macro that %unmacros itself while running (was a use-after-free)
   printf '%%macro M 0\nx\n%%unmacro M\ny\n%%endmacro\nM\nM\n' > "$T/u.asm"
   [ "$("$BIN" -E -P "$T/u.asm" 2>&1 | tr '\n' ' ')" = "x y M " ] && echo ok || echo "FAIL: self-%unmacro"

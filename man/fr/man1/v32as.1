@@ -1,5 +1,5 @@
 '\" -*- coding: UTF-8 -*-
-.TH V32AS 1 "26 novembre 2026" "v32as 20261126-dev" "Manuel de l'assembleur Vircon32"
+.TH V32AS 1 "28 novembre 2026" "v32as 20261128-dev" "Manuel de l'assembleur Vircon32"
 .SH NOM
 v32as \- assembleur pour la console Vircon32
 .SH SYNOPSIS
@@ -13,6 +13,7 @@ v32as \- assembleur pour la console Vircon32
 .br
 .B v32as \-E
 .RB [ \-P ]
+.RB [ \-\-keep\-locals ]
 .RI [ options ]
 .IR FICHIER ...
 .br
@@ -107,6 +108,8 @@ Les options peuvent être placées avant ou après les noms de fichiers.
 Nomme le fichier de sortie.
 Par défaut, c'est le nom du fichier d'entrée dont l'extension est remplacée
 (voir ci\-dessus), ou la sortie standard lorsque l'entrée est l'entrée standard.
+Un dossier de sortie absent est créé, comme pour tout fichier qu'écrit
+.BR v32as .
 .TP
 .BR \-b ", " \-\-bios
 Assemble pour le BIOS : les adresses commencent à 0x10000000.
@@ -409,6 +412,23 @@ Avec
 .BR \-E ,
 omet ces marqueurs.
 .TP
+.B \-\-keep\-locals
+Avec
+.BR \-E ,
+laisse les
+.B .étiquettes
+locales au fichier telles qu'écrites, au lieu de renommer
+.B .loop
+sous
+.B __function_f:
+en
+.BR __function_f__loop .
+Le texte s'assemble au même programme, et les étiquettes sont vérifiées quand même.
+Les scripts de construction générés l'utilisent, parce que
+.B v32opt
+prend pour une fonction toute étiquette qui commence par
+.BR __function_ .
+.TP
 .B \-Wredefine, \-Wno\-redefine
 Avertit (par défaut) ou n'avertit pas lorsqu'un
 .B %define
@@ -495,7 +515,7 @@ la valeur par défaut), ainsi que les définitions qu'ils utilisent, à côté d
 et
 .I obj/ ).
 Les scripts exécutent, à commencer par l'optimiseur :
-.B v32as \-E \-P
+.B v32as \-E \-P \-\-keep\-locals
 et
 .B v32opt \-O3
 (seulement lorsqu'il est installé, et en lui donnant la source préprocessée parce qu'il ne connaît ni les macros ni les conditionnelles ;
@@ -960,6 +980,18 @@ hors de la RAM ; un
 qui redéfinit un nom
 .B \-D 
 ; une macro qui a le même nom qu'une instruction.
+.PP
+Une ligne venue d'un fichier
+.BR %include ,
+d'une macro ou d'un
+.B %rep
+porte les mêmes notes que le problème soit trouvé par le préprocesseur ou par l'assembleur lui\-même (instruction inconnue,
+mauvais opérande, étiquette indéfinie) :
+.B file:line: note: included from here
+pour chaque niveau d'inclusion,
+.B note: in expansion of macro 'X' (defined at file:line)
+pour chaque macro, et
+.B note: in %rep, iteration N.
 .PP
 Après une erreur de préprocesseur, le programme n'est pas assemblé, et aucune
 plainte d'étiquette indéfinie n'est ajoutée.

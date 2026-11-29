@@ -49,7 +49,7 @@ echo
 echo Optimize the ASM code
 echo --------------------------
 if [ "$HAVE_OPT" = 1 ]; then
-    if "$V32AS" -E -P -c game.asm -o gamePre.asm --no-build-scripts && "$V32OPT" $V32OPT_FLAGS gamePre.asm -o gameOpt.asm; then
+    if "$V32AS" -E -P --keep-locals -c game.asm -o gamePre.asm --no-build-scripts && "$V32OPT" $V32OPT_FLAGS gamePre.asm -o gameOpt.asm; then
         OPT_OK=1
     else
         echo "warning: v32opt failed -- skipping the optimized (Opt) build"

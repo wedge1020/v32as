@@ -654,9 +654,30 @@ static ppval_t  ev_function (ev_t *e, const char *name, int live)
         return (mk_int (a[0].i < 0 ? (int32_t) (0u - (uint32_t) a[0].i) : a[0].i));
     }
 
-    if (strcasecmp (name, "floor") == 0)  return (mk_float (e, floorf (as_float (&a[0]))));
-    if (strcasecmp (name, "ceil")  == 0)  return (mk_float (e, ceilf  (as_float (&a[0]))));
-    if (strcasecmp (name, "round") == 0)  return (mk_float (e, roundf (as_float (&a[0]))));
+    // floor / ceil / round give an integer, which is what a source needs them for (an `integer`, an immediate, a
+    // count): an integer argument comes back unchanged (no trip through a float, which would lose bits above 2^24),
+    // a float one is rounded (round: halves away from zero) and must fit a 32-bit integer. float() of the result
+    // gives the float form.
+    if (strcasecmp (name, "floor") == 0 || strcasecmp (name, "ceil") == 0 || strcasecmp (name, "round") == 0)
+    {
+        float  f;
+
+        if (!a[0].is_float)
+        {
+            return (a[0]);
+        }
+
+        f = (strcasecmp (name, "floor") == 0) ? floorf (a[0].f)
+          : (strcasecmp (name, "ceil")  == 0) ? ceilf  (a[0].f) : roundf (a[0].f);
+
+        if (!(f < 2147483648.0f && f >= -2147483648.0f))       // (NaN fails both)
+        {
+            ev_fail (e, "%s(): value out of range for a 32-bit integer", name);
+            return (mk_int (0));
+        }
+
+        return (mk_int ((int32_t) f));
+    }
 
     ev_fail (e, "unknown function '%s' in expression", name);
     return (mk_int (0));

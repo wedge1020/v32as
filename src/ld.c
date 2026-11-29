@@ -23,7 +23,7 @@
 
 #include "portable.h"
 
-#define  VERSION      "20261126-dev"
+#define  VERSION      "20261128-dev"
 #define  BIOS_BASE    0x10000000u
 #define  CART_BASE    0x20000000u
 
@@ -31,6 +31,7 @@
 #define  SYM_GLOBAL   2u
 #define  SYM_EXTERN   4u
 #define  SYM_CODE     8u        // the label is followed by code (set by v32as -C)
+#define  SYM_LOCAL    32u       // a file-local label (.name under a global one): set by v32as -C; older objects have no way to tell
 #define  SYM_DATASYM  16u       // a datasym: the base of the data, value 0 wherever the object goes (version 2)
 #define  NO_SYMBOL    0xFFFFFFFFu
 #define  NO_STRING    0xFFFFFFFFu
@@ -87,6 +88,7 @@ typedef struct
     uint32_t     addr;              // absolute address
     const char  *name;
     char         kind;
+    char         own;               // name is a string made here (free it)
 }
 label_t;
 
@@ -306,7 +308,7 @@ static int  make_archive (const char *out, char **files, int nfiles)
 
     if (rc == 0)
     {
-        fp = fopen (out, "wb");
+        fp = v32_fopen_out (out, "wb");
 
         if (fp == NULL)
         {
@@ -546,11 +548,6 @@ static int  vsym_cmp (const void *x, const void *y)
     return (strcmp (p -> name, q -> name));
 }
 
-static int  str_cmp (const void *x, const void *y)
-{
-    return (strcmp (*(const char *const *) x, *(const char *const *) y));
-}
-
 static void  put_path (FILE *fp, const char *path)
 {
     // like v32as -g: backslashes become '/', "//" collapses, a leading "./" goes
@@ -666,6 +663,70 @@ typedef struct
     uint32_t     flags;
 }
 nsym_t;
+
+// the name of a file-local label as the source spells it: "_draw__again" (made from ".again" under "_draw:") is "_draw.again".
+// The owner is the longest top-level label of the same object that the name starts with, followed by "__". A new string.
+static char  *local_display (const object_t *o, const char *name)
+{
+    size_t    best = 0, n = strlen (name), k;
+    char     *r;
+
+    for (k = 0; k < o -> nsyms; k++)
+    {
+        osym_t  t = osym (o, (uint32_t) k);
+        size_t  tl;
+
+        if (!(t.flags & SYM_DEFINED) || (t.flags & SYM_LOCAL) || (t.flags & SYM_DATASYM))
+        {
+            continue;
+        }
+
+        tl = strlen (t.name);
+
+        if (tl > best && tl + 2 < n && strncmp (name, t.name, tl) == 0 && name[tl] == '_' && name[tl + 1] == '_')
+        {
+            best = tl;
+        }
+    }
+
+    r = xrealloc (NULL, n + 1);
+
+    if (best == 0)
+    {
+        memcpy (r, name, n + 1);
+    }
+    else
+    {
+        memcpy (r, name, best);
+        r[best] = '.';
+        memcpy (r + best + 1, name + best + 2, n - best - 2 + 1);
+    }
+
+    return (r);
+}
+
+// does one of the first n objects define the global symbol name?
+static int  defined_in (const object_t *obj, int n, const char *name)
+{
+    int  o;
+
+    for (o = 0; o < n; o++)
+    {
+        uint32_t  k;
+
+        for (k = 0; k < obj[o].nsyms; k++)
+        {
+            osym_t  s = osym (&obj[o], k);
+
+            if ((s.flags & SYM_GLOBAL) && (s.flags & SYM_DEFINED) && strcmp (s.name, name) == 0)
+            {
+                return (1);
+            }
+        }
+    }
+
+    return (0);
+}
 
 static void  put_le32 (unsigned char *p, uint32_t v)
 {
@@ -920,7 +981,7 @@ static int  partial_link (object_t *obj, int nobj, const char *output)
     obuf_put (&out, st.tab.p, st.tab.n);
     obuf_put (&out, tr.p, tr.n);
 
-    fp = fopen (output, "wb");
+    fp = v32_fopen_out (output, "wb");
 
     if (fp == NULL || fwrite (out.p, 1, out.n, fp) != out.n || fclose (fp) != 0)
     {
@@ -946,7 +1007,9 @@ static void  usage (FILE *fp)
            "                       ;@var information; MODE is program (default), vbin or\n"
            "                       v32, as in 'v32as -g'\n"
            "      --symbols=FILE   write 'address,name,kind' for every label\n"
-           "                       (kind F: code, D: data)\n"
+           "                       (kind F: code follows, D: data); file-local .labels\n"
+           "                       are left out unless --symbols-all\n"
+           "      --symbols-all    --symbols also lists them, as function.local\n"
            "  -r, --relocs=FILE    write 'index,value[,kind]' for every word that holds an\n"
            "      --emit-relocs=FILE  address; with a datasym in the objects the kind is\n"
            "                       C (code address) or D (data address), as in 'v32as -r'\n"
@@ -982,6 +1045,7 @@ int  main (int argc, char **argv)
         { "debug",       optional_argument, 0, 'g' },
         { "relocs",      required_argument, 0, 'r' },
         { "symbols",     required_argument, 0, 1003 },
+        { "symbols-all", no_argument,       0, 1007 },
         { "entry",       required_argument, 0, 1004 },
         { "archive",     required_argument, 0, 'A' },
         { "v32x",        no_argument,       0, 1005 },
@@ -994,7 +1058,7 @@ int  main (int argc, char **argv)
         { 0, 0, 0, 0 }
     };
 
-    int          bios = 0, cart = 0, origin_set = 0, debug = 0, no_warn = 0;
+    int          bios = 0, cart = 0, origin_set = 0, debug = 0, no_warn = 0, symbols_all = 0;
     uint32_t     origin = 0, base;
     dbgmode_t    dmode = DBG_PROGRAM;
     const char  *output = "a.vbin", *relocs = NULL, *symbols = NULL, *entry = NULL;
@@ -1029,6 +1093,7 @@ int  main (int argc, char **argv)
             case 'o':  output = optarg;           break;
             case 'r':  relocs = optarg;           break;
             case 1003: symbols = optarg;          break;
+            case 1007: symbols_all = 1;           break;
             case 1004: entry = optarg;            break;
             case 'A':  archive_out = optarg;      break;
             case 1005: v32x = 1;                  break;
@@ -1293,7 +1358,8 @@ int  main (int argc, char **argv)
                     {
                         osym_t  u = osym (&obj[o2], k2);
 
-                        need = !(u.flags & SYM_DEFINED) && strcmp (u.name, d.name) == 0;
+                        need = !(u.flags & SYM_DEFINED) && strcmp (u.name, d.name) == 0
+                               && !defined_in (obj, nobj, d.name);
                     }
                 }
             }
@@ -1563,7 +1629,7 @@ int  main (int argc, char **argv)
     }
 
     // output: the VBIN
-    fp = fopen (output, "wb");
+    fp = v32_fopen_out (output, "wb");
 
     if (fp == NULL)
     {
@@ -1610,7 +1676,7 @@ int  main (int argc, char **argv)
 
     if (relocs != NULL)
     {
-        fp = fopen (relocs, "w");
+        fp = v32_fopen_out (relocs, "w");
 
         if (fp == NULL)
         {
@@ -1648,7 +1714,7 @@ int  main (int argc, char **argv)
         label_t  *lab = NULL;
         size_t    nl = 0, capl = 0;
 
-        fp = fopen (symbols, "w");
+        fp = v32_fopen_out (symbols, "w");
 
         if (fp == NULL)
         {
@@ -1667,6 +1733,11 @@ int  main (int argc, char **argv)
                     continue;
                 }
 
+                if ((s.flags & SYM_LOCAL) && !symbols_all)
+                {
+                    continue;               // as in 'v32as --symbols': a file-local label is listed only with --symbols-all
+                }
+
                 if (nl == capl)
                 {
                     capl = capl ? capl * 2 : 256;
@@ -1674,7 +1745,8 @@ int  main (int argc, char **argv)
                 }
 
                 lab[nl].addr = base + obj[i].start + s.value;
-                lab[nl].name = s.name;
+                lab[nl].own  = (s.flags & SYM_LOCAL) != 0;
+                lab[nl].name = lab[nl].own ? local_display (&obj[i], s.name) : s.name;
                 lab[nl].kind = (s.flags & SYM_CODE) ? 'F' : 'D';
                 nl++;
             }
@@ -1691,6 +1763,15 @@ int  main (int argc, char **argv)
         }
 
         fclose (fp);
+
+        for (k = 0; k < nl; k++)
+        {
+            if (lab[k].own)
+            {
+                free ((char *) lab[k].name);
+            }
+        }
+
         free   (lab);
     }
 
@@ -1733,7 +1814,7 @@ int  main (int argc, char **argv)
         }
 
         sprintf (path, "%s.debug", output);
-        fp = fopen (path, "w");
+        fp = v32_fopen_out (path, "w");
 
         if (fp == NULL)
         {
@@ -1804,7 +1885,7 @@ int  main (int argc, char **argv)
             {
                 unlink (path);                  // an old file would mislead
             }
-            else if ((fp = fopen (path, "w")) == NULL)
+            else if ((fp = v32_fopen_out (path, "w")) == NULL)
             {
                 fprintf (stderr, "v32asld: cannot write '%s': %s\n", path, strerror (errno));
                 return (2);
@@ -1856,66 +1937,30 @@ int  main (int argc, char **argv)
         // FILE.sym: the functions and data with final addresses and sizes (as 'v32as -g' writes it)
         {
             vsym_t       *vs = NULL;
-            size_t        nvs = 0, capv = 0, nfn = 0, capf = 0, f;
-            const char  **fnames = NULL;
+            size_t        nvs = 0, capv = 0, f;
             uint32_t      end = base + (uint32_t) total;
 
-            // the function names the debug records carry (v32cc: NAME, label __function_NAME)
-            for (i = 0; i < nobj; i++)
-            {
-                for (k = 0; k < obj[i].ndbg; k++)
-                {
-                    const unsigned char  *p = obj[i].dbg + (size_t) obj[i].dbgsz * k;
-                    uint32_t              fn = obj[i].version >= 2 ? get32 (p + 12) : NO_STRING;
-
-                    if (fn == NO_STRING || fn == NO_FUNC)
-                    {
-                        continue;
-                    }
-
-                    if (nfn == capf)
-                    {
-                        capf   = capf ? capf * 2 : 64;
-                        fnames = xrealloc (fnames, capf * sizeof (char *));
-                    }
-
-                    fnames[nfn++] = ostr (&obj[i], fn);
-                }
-            }
-
-            if (nfn > 1)
-            {
-                qsort (fnames, nfn, sizeof (char *), str_cmp);
-            }
-
+            // as in the single-file .sym: every top-level label is a row, F when code follows (the name loses its
+            // "__function_"), R when data does; a file-local label (flag 32) is neither: it does not end a function
             for (i = 0; i < nobj; i++)
             {
                 for (k = 0; k < obj[i].nsyms; k++)
                 {
                     osym_t       s = osym (&obj[i], (uint32_t) k);
                     const char  *nm;
-                    int          isfn = 0;
+                    int          isfn;
 
-                    if (!(s.flags & SYM_DEFINED) || (s.flags & SYM_DATASYM))
+                    if (!(s.flags & SYM_DEFINED) || (s.flags & (SYM_DATASYM | SYM_LOCAL)))
                     {
                         continue;
                     }
 
-                    nm = s.name;
+                    nm   = s.name;
+                    isfn = (s.flags & SYM_CODE) != 0;
 
-                    if (s.flags & SYM_CODE)
+                    if (isfn && strncmp (nm, "__function_", 11) == 0)
                     {
-                        const char  *key = strncmp (nm, "__function_", 11) == 0 ? nm + 11 : nm;
-
-                        // a code label is a function when a debug record names it; with no function names at all, every one is
-                        isfn = nfn == 0 || bsearch (&key, fnames, nfn, sizeof (char *), str_cmp) != NULL;
-
-                        if (!isfn)
-                        {
-                            continue;       // a loop label inside a function
-                        }
-
-                        nm = key;
+                        nm += 11;
                     }
 
                     if (nvs == capv)
@@ -1937,7 +1982,7 @@ int  main (int argc, char **argv)
             }
 
             sprintf (path, "%s.sym", output);
-            fp = fopen (path, "w");
+            fp = v32_fopen_out (path, "w");
 
             if (fp == NULL)
             {
@@ -1952,13 +1997,21 @@ int  main (int argc, char **argv)
 
             fputs ("# v32as symbols v1: kind,name,address,words,cfile,cline\n", fp);
 
-            for (f = 0; f < nvs; f++)
+            // functions first, then the data, each by address (as the single-file .sym has them); a row's size runs to the next
+            // top-level label of either kind
+            for (f = 0; f < 2 * nvs; f++)
             {
-                uint32_t     next = f + 1 < nvs ? vs[f + 1].addr : end;
+                size_t       fi   = f % nvs;
+                uint32_t     next = fi + 1 < nvs ? vs[fi + 1].addr : end;
                 const char  *file = NULL;
                 uint32_t     line = 0;
 
-                if (vs[f].kind == 'F')
+                if ((f < nvs) != (vs[fi].kind == 'F'))
+                {
+                    continue;
+                }
+
+                if (vs[fi].kind == 'F')
                 {
                     // the first source position inside the function
                     uint32_t  bestw = 0xFFFFFFFFu;
@@ -1970,7 +2023,7 @@ int  main (int argc, char **argv)
                             const unsigned char  *p = obj[i].dbg + (size_t) obj[i].dbgsz * k;
                             uint32_t              a = base + obj[i].start + get32 (p);
 
-                            if (a >= vs[f].addr && a < next && a < bestw && get32 (p + 8) != 0)
+                            if (a >= vs[fi].addr && a < next && a < bestw && get32 (p + 8) != 0)
                             {
                                 bestw = a;
                                 file  = ostr (&obj[i], get32 (p + 4));
@@ -1980,7 +2033,7 @@ int  main (int argc, char **argv)
                     }
                 }
 
-                fprintf (fp, "%c,%s,0x%08X,%u,", vs[f].kind, vs[f].name, vs[f].addr, (unsigned) (next > vs[f].addr ? next - vs[f].addr : 0));
+                fprintf (fp, "%c,%s,0x%08X,%u,", vs[fi].kind, vs[fi].name, vs[fi].addr, (unsigned) (next > vs[fi].addr ? next - vs[fi].addr : 0));
 
                 if (file != NULL)
                 {
@@ -1997,7 +2050,6 @@ int  main (int argc, char **argv)
 
             fclose (fp);
             free (vs);
-            free (fnames);
         }
 
         free   (path);

@@ -130,7 +130,7 @@ tools in `bin/`.
 
 ```
     v32as [-b|-c|-O ADDR] [-o FILE] [-g[MODE]] [--map FILE] [-r FILE] [-w] [-D NAME[=VAL]] [-U NAME] [-I DIR]
-          [--rom-xml FILE] [--build-scripts[=sh,bat]] [--standard] [-T|-n] [-E [-P]] [-s] [-v] [FILE...|-]
+          [--rom-xml FILE] [--build-scripts[=sh,bat]] [--standard] [-T|-n] [-E [-P] [--keep-locals]] [-s] [-v] [FILE...|-]
     v32as -i [-b|-c|-O ADDR] [-T|-n] [-D NAME[=VAL]] [-U NAME] [-I DIR] [-w] [-v] [--standard]
 ```
 
@@ -164,7 +164,8 @@ same list in short form; the manual page `v32as(1)` has the full text.
 ### Output and target
 
 - `-o, --output=FILE` names the output. The default is the input file with its extension replaced by `.vbin`
-  (`.v32ob` with `-C`), or STDOUT when reading STDIN.
+  (`.v32ob` with `-C`), or STDOUT when reading STDIN. A missing output folder is created (so is the folder of any other
+  file v32as or v32asld writes: `-o obj/game.vbin` works in a fresh tree).
 - `-b, --bios` assembles for the BIOS (0x10000000); `-c, --cart` for a cartridge (0x20000000, the default);
   `-O, --origin ADDR` for any base address.
 - `--v32x` (with `--origin`) writes a v32nix executable instead of a VBIN: an 8-word header (`V32X`, version 1, header words, program
@@ -212,7 +213,9 @@ same list in short form; the manual page `v32as(1)` has the full text.
   A `%define` that changes a macro's value warns too (`-Wredefine`, on by default; `-Wno-redefine`, `-w` and `--standard` silence it). `-Wno-redefine` does
   not silence the warning about a `-D` name; `-w` does.
 - `-I, --include DIR` adds DIR to the search path of `%include` and `datafile` (may be repeated).
-- `-E, --preprocess` prints the preprocessed source with `# LINE "FILE"` markers; `-P` (with `-E`) leaves the markers out.
+- `-E, --preprocess` prints the preprocessed source with `# LINE "FILE"` markers; `-P` (with `-E`) leaves the markers out. `--keep-locals`
+  (with `-E`) leaves the file-local `.labels` as written, instead of renaming `.loop` under `__function_f:` to `__function_f__loop`; the
+  text assembles to the same program (the `.labels` are checked all the same). The generated `Make.sh` uses it, see below.
 - `-Wmarkers` (off by default; `-Wno-markers`) warns about a `;@src` whose `FILE:LINE` is malformed (no `:`, a line that is not a number >= 1,
   nothing after `;@src`), a `;@var` (no NAME or no `loc=`), a `;@scope` (not `{` or `}`), an unbalanced `;@scope }` and a block left open.
   Such a `;@src` is treated as `;@src -` (entry `-,0`): no source is better than a wrong line. `-w` silences it.
@@ -327,7 +330,9 @@ last one);  file-local labels (`function.local`)  do not end  a function.
 (which knows the C types) are the  better ones when both exist; this file
 adds the final addresses of  functions and ROM data, which `NAME.asm.sym`
 gives as `@label` / `@rodata+OFF`. `v32asld  -g` writes the same file for
-the linked objects, without `V`  lines (an object carries no `%define`s).
+the linked objects, without `V`  lines (an object carries no `%define`s): every top-level label of every object, global or not, the
+functions of a hand-written object (`__function_clamp:` in an `.asm` linked next to compiled code) as much as the compiler's; a file-local
+`.label` is no row and does not end a function. The objects mark those labels (flag 32, `docs/OBJECT.md`).
 Readers must skip lines that start with `#`.
 
 ### The .vars file
@@ -412,8 +417,9 @@ code follows; `D`: data follows (or nothing).
 With `--symbols-all`: file-local labels as `function.local`, kind `V` for
 each `%define global_NAME number` (the number in the address column), and
 `N,DATASYM+N,V`  for each  `DATASYM+N`  the program  refers to.  `v32asld
---symbols` writes the  same for a linked program (local  labels under the
-name the assembler gave them, e.g. `_f__loop`).
+--symbols` writes the  same for a linked program: without `--symbols-all` it  has no
+local labels, and with it they  appear as `function.local`, as above (an object made by
+a v32as older than 20261128 cannot say which labels are local: they are listed under the name the assembler gave them, e.g. `_f__loop`).
 
 ## Objects and the linker
 
@@ -435,10 +441,13 @@ in every object and is not moved by the link.
 - `-g, --debug[=MODE]` writes `OUTPUT.debug` (and `OUTPUT.vars` when the objects have `;@var` records; both start with `# lang X` when
   the objects were made from a source with `;@lang X`, and the symbol locations of `;@var` are resolved; also `OUTPUT.sym`, see
   [The .sym file](#the-sym-file)); `-r, --relocs FILE` (also `--emit-relocs FILE`)
-  the relocation list (format above); `--symbols FILE` the label table.
+  the relocation list (format above); `--symbols FILE` the label table, as `v32as --symbols` writes it: every top-level label, kind `F` (code
+  follows) or `D`; the file-local `.labels` are left out unless `--symbols-all` is given too (then they are `function.local`, as in
+  `v32as --symbols-all`; the `%define` and `DATASYM+N` rows of that option need the source and are not written).
 - `-A, --archive FILE` makes an archive (`V32-VARC`) of the objects given, instead of linking. Archives given as operands or with
-  `-L DIR -l NAME` (`DIR/NAME.v32a`, else `DIR/libNAME.a`; `.` is always searched last) are mined after the objects, a member being linked
-  only when it defines a symbol still undefined.
+  `-L DIR -l NAME` (`DIR/NAME.v32a`, else `DIR/libNAME.a`; `.` is always searched last) are mined after every object, a member being linked
+  only when it defines a symbol that is still undefined at that point: one that an object given on the command line already defines is
+  not a reason (`v32asld -o x.vbin main.v32ob box.v32ob libgfx.a` links `box.v32ob` and does not also pull `box` out of the archive).
 - `--entry SYMBOL` puts a two-word `jmp SYMBOL` first unless the symbol is already the first word.
 - `--v32x --data N [--entry SYMBOL|OFFSET]` writes a V32X executable (header + image linked at 0x100000; `-O` changes the base; `-b`/`-c` and `-g vbin|v32`
   are refused).
@@ -554,6 +563,9 @@ unterminated  block  is  an  error  (the  official  tool  lets  it  pass;
   assembler knows, operators `( ) + - ! ~ * / % << >> < <= > >= == != & ^ | && || ?:` with C precedence
   (`&&`, `||` and `?:` do not evaluate what they skip), and the functions `int() float() abs() min() max()
   floor() ceil() round()`. An operation with a float operand is a float operation (`7/2` is 3, `7/2.0` is 3.5).
+  `floor()`, `ceil()` and `round()` give an integer (`round(9.6)` is `10`, `round(-2.5)` is `-3`: halves away from
+  zero), so `integer %eval(round(X))` works; an integer argument comes back unchanged, a float one out of the 32-bit
+  range is an error, and `float(round(X))` gives the float form.
 - **`%assign NAME expr`** computes a value now: `%assign N N + 1`. (`%eval NAME expr` is the same.)
 - **`%eval(expr)`** anywhere in a line is replaced by the value: `mov R0, %eval(WIDTH * 2 + 1)` becomes
   `mov R0, 641`. This is what lets symbols take part in arithmetic, which `%define MATH A+B` cannot do:
@@ -639,6 +651,12 @@ replayed  lines  (runaway  `%rep`  or recursion  stops  with  an  error).
 iterations. Errors from  inside an expansion are reported at  the line of
 the  invocation with  a  `note: in  expansion of  macro  'X' (defined  at
 file:line)`; `-g` also attributes the generated code to the invocation.
+The notes belong to the line, not to the stage that finds the problem: an error or a warning of the
+assembler itself (an unknown instruction, a bad operand, a duplicate or undefined label, `global` of a
+label that is never defined) on a line that came from an `%include`d file, a macro or a `%rep` has the same
+notes as a preprocessor error: `file:line: note: included from here` for every `%include` level,
+`note: in expansion of macro 'X' (defined at file:line)` for every macro level, `note: in %rep, iteration N`.
+A line of the main file that no macro or `%rep` produced has none.
 
 ## Cartridge definition and build scripts
 
@@ -700,9 +718,14 @@ the  output's name,  without  `%version`  it is  `1.0`.  Text is  escaped
 **`--build-scripts`** writes `Make.sh` and  `Make.bat`, which rebuild the
 cartridge from the sources, from the optimizer on:
 
-1. **Optimize**: `v32as -E -P` writes the preprocessed source (`FILEPre.asm`), then `v32opt -O3 FILEPre.asm -o FILEOpt.asm`; only when `v32opt` is on the
+1. **Optimize**: `v32as -E -P --keep-locals` writes the preprocessed source (`FILEPre.asm`), then `v32opt -O3 FILEPre.asm -o FILEOpt.asm`; only when `v32opt` is on the
    `PATH` (or `V32OPT` names it) and `NO_OPT` is not set. `V32OPT_FLAGS` replaces `-O3`. The optimizer gets the preprocessed text because it does not
    know `%macro`, `%if` or `%rep`: it reads every branch as code that runs in turn, and it deleted a `mov` that the `%else` branch "overwrote".
+   `--keep-locals` leaves the file-local `.labels` as the compiler wrote them: `v32opt` takes every label that starts with `__function_` for a
+   function, so `.for_1_start` renamed to `__function_f__for_1_start` made each loop a function of its own and its loop and promotion passes had
+   nothing to do (the checksum of chapter 16: 55 transformations and 790 cycles a frame on the compiler's own text, 7 and 1951 on the renamed
+   one). Only the file-local labels are kept: macros, `%if`, `%rep`, `%include` and the `%define`s are still expanded away (`v32opt` reads
+   `%define` numbers itself, but the expanded text is equivalent for it).
 2. **Assemble**: `v32as` again, with the options of the run that wrote the script (`-b`/`-c`, `-D`, `-U`, `-I`, `-w`, `-W...`, `-g`, `--map`)
    plus `--rom-xml` / `--rom-xml-opt`, so the definitions follow the `%title` and `%texture` lines on every build; then the same for `FILEOpt.asm`.
 3. **Convert**: `png2vircon IN.png -o OUT.vtex` and `wav2vircon IN.wav -o OUT.vsnd` for each resource that needs it.

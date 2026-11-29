@@ -53,7 +53,7 @@ echo.
 echo Optimize the ASM code
 echo --------------------------
 if "%HAVE_OPT%"=="1" (
-    "%V32AS%" -E -P -c game.asm -o gamePre.asm --no-build-scripts
+    "%V32AS%" -E -P --keep-locals -c game.asm -o gamePre.asm --no-build-scripts
     if errorlevel 1 (
         echo warning: the source did not preprocess -- skipping the optimized Opt build
     ) else (

@@ -22,14 +22,36 @@
 #include <stddef.h>
 #include <stdio.h>
 
+// The notes that go after a diagnostic about a line that came from a macro expansion, a %rep or an %include, innermost first:
+// "in expansion of macro 'X' (defined at f:l)", "in %rep, iteration N", "included from here".  Made by the preprocessor
+// and shared by every line of the same origin; valid for the life of the process.
+typedef struct srcnote
+{
+    int                     kind;       // SRCNOTE_*
+    const char             *file;       // where the note is written (the invocation, or the %include line)
+    int                     line;
+    const char             *name;       // SRCNOTE_MACRO: the macro, defined at dfile:dline
+    const char             *dfile;
+    int                     dline;
+    int                     n;          // SRCNOTE_REP: the iteration; SRCNOTE_MORE: how many levels are left out
+    const struct srcnote   *next;
+}
+srcnote_t;
+
+enum { SRCNOTE_MACRO = 1, SRCNOTE_REP = 2, SRCNOTE_INCLUDE = 3, SRCNOTE_MORE = 4 };
+
 // Where one line of preprocessor output came from
 typedef struct
 {
-    const char  *file;              // interned: valid for the life of the process
-    int          line;
-    int          expanded;          // a macro was expanded on this line: columns are unreliable
+    const char       *file;         // interned: valid for the life of the process
+    int               line;
+    int               expanded;     // a macro was expanded on this line: columns are unreliable
+    const srcnote_t  *notes;        // NULL for a line of the main file that no macro or %rep produced
 }
 srcloc_t;
+
+// Calls fn once per note with the text of its line ("f.asm:12: note: included from here", no newline)
+void         pp_notes_each  (const srcnote_t *n, void (*fn) (void *ud, const char *text), void *ud);
 
 typedef struct pp  pp_t;
 
@@ -104,6 +126,7 @@ const char  *pp_local_name (pp_t *p, const char *mangled);
 // The preprocessor notes its file-local labels (for pp_local_name, pp_is_local) only when told to (default: not): they are
 // only needed by what is written after the assembly (-g, --symbols), and then only as names
 void         pp_set_keep_locals (pp_t *p, int on);
+void         pp_set_keep_local_names (pp_t *p, int on);   // the text keeps ".label" as written (the checks are made all the same)
 
 // the label's name if it is a file-local label (a .name under a global label), else NULL; makes no new string
 const char  *pp_is_local   (pp_t *p, const char *mangled);

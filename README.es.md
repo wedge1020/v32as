@@ -137,7 +137,7 @@ en `build/` y las herramientas en `bin/`.
 
 ```
     v32as [-b|-c|-O ADDR] [-o FILE] [-g[MODE]] [--map FILE] [-r FILE] [-w] [-D NAME[=VAL]] [-U NAME] [-I DIR]
-          [--rom-xml FILE] [--build-scripts[=sh,bat]] [--standard] [-T|-n] [-E [-P]] [-s] [-v] [FILE...|-]
+          [--rom-xml FILE] [--build-scripts[=sh,bat]] [--standard] [-T|-n] [-E [-P] [--keep-locals]] [-s] [-v] [FILE...|-]
     v32as -i [-b|-c|-O ADDR] [-T|-n] [-D NAME[=VAL]] [-U NAME] [-I DIR] [-w] [-v] [--standard]
 ```
 
@@ -173,7 +173,8 @@ texto completo.
 ### Salida y destino
 
 - `-o, --output=FILE` da nombre a la salida. Por defecto es el archivo de entrada con su extensión sustituida por `.vbin`
-  (`.v32ob` con `-C`), o STDOUT al leer de STDIN.
+  (`.v32ob` con `-C`), o STDOUT al leer de STDIN. Una carpeta de salida que no existe se crea (también la de cualquier
+  otro archivo que escriban v32as o v32asld: `-o obj/game.vbin` funciona en un árbol nuevo).
 - `-b, --bios` ensambla para la BIOS (0x10000000); `-c, --cart` para un cartucho (0x20000000, el valor por defecto);
   `-O, --origin ADDR` para cualquier dirección base.
 - `--v32x` (con `--origin`) escribe un ejecutable de v32nix en lugar de un VBIN: una cabecera de 8 palabras (`V32X`, versión 1, palabras de cabecera, palabras
@@ -221,7 +222,9 @@ texto completo.
   Un `%define` que cambia el valor de una macro también advierte (`-Wredefine`, activada por defecto; `-Wno-redefine`, `-w` y `--standard` la silencian). `-Wno-redefine` no
   silencia la advertencia sobre un nombre de `-D`; `-w` sí.
 - `-I, --include DIR` añade DIR a la ruta de búsqueda de `%include` y `datafile` (puede repetirse).
-- `-E, --preprocess` imprime el código fuente preprocesado con marcadores `# LINE "FILE"`; `-P` (con `-E`) omite los marcadores.
+- `-E, --preprocess` imprime el código fuente preprocesado con marcadores `# LINE "FILE"`; `-P` (con `-E`) omite los marcadores. `--keep-locals`
+  (con `-E`) deja las `.etiquetas` locales al archivo como se escribieron, en lugar de renombrar `.loop` bajo `__function_f:` a `__function_f__loop`; el
+  texto se ensambla al mismo programa (las `.etiquetas` se comprueban igualmente). El `Make.sh` generado lo usa, véase más abajo.
 - `-Wmarkers` (desactivada por defecto; `-Wno-markers`) advierte de un `;@src` cuyo `FILE:LINE` está mal formado (sin `:`, una línea que no es un número >= 1,
   nada tras `;@src`), un `;@var` (sin NAME o sin `loc=`), un `;@scope` (que no es `{` ni `}`), un `;@scope }` sin pareja y un bloque que queda abierto.
   Un `;@src` así se trata como `;@src -` (entrada `-,0`): mejor ninguna fuente que una línea equivocada. `-w` la silencia.
@@ -340,7 +343,9 @@ hay). Las direcciones y tamaños `V` de `NAME.asm.sym` (que conoce los tipos
 de C) son los mejores cuando existen ambos; este archivo añade las
 direcciones finales de funciones y de datos de ROM, que `NAME.asm.sym` da
 como `@label` / `@rodata+OFF`. `v32asld -g` escribe el mismo archivo para
-los objetos enlazados, sin líneas `V` (un objeto no lleva `%define`s). Los
+los objetos enlazados, sin líneas `V` (un objeto no lleva `%define`s): cada etiqueta de nivel superior de cada objeto, global o no, las funciones de un objeto
+escrito a mano (`__function_clamp:` en un `.asm` enlazado junto a código compilado) igual que las del compilador; una `.etiqueta` local al archivo no es una fila ni
+termina una función. Los objetos marcan esas etiquetas (indicador 32, `docs/OBJECT.md`). Los
 lectores deben saltarse las líneas que empiezan por `#`.
 
 ### El archivo .vars
@@ -428,8 +433,8 @@ Con `--symbols-all`: las etiquetas locales al archivo como `function.local`,
 tipo `V` para cada `%define global_NAME number` (el número en la columna de
 dirección), y `N,DATASYM+N,V` para cada `DATASYM+N` a la que el programa
 hace referencia. `v32asld --symbols` escribe lo mismo para un programa
-enlazado (las etiquetas locales con el nombre que les dio el ensamblador,
-p. ej. `_f__loop`).
+enlazado: sin `--symbols-all` no tiene etiquetas locales, y con ella aparecen como `function.local`, como arriba (un objeto hecho por un v32as anterior a 20261128 no
+puede decir cuáles son locales: se listan con el nombre que les dio el ensamblador, p. ej. `_f__loop`).
 
 ## Objetos y el enlazador
 
@@ -451,10 +456,13 @@ valor 0 en todos los objetos y el enlazado no lo mueve.
 - `-g, --debug[=MODE]` escribe `OUTPUT.debug` (y `OUTPUT.vars` cuando los objetos tienen registros `;@var`; ambos empiezan con `# lang X` cuando
   los objetos se hicieron a partir de un código fuente con `;@lang X`, y se resuelven las ubicaciones simbólicas de `;@var`; también `OUTPUT.sym`, consulta
   [El archivo .sym](#el-archivo-sym)); `-r, --relocs FILE` (también `--emit-relocs FILE`)
-  la lista de reubicaciones (formato más arriba); `--symbols FILE` la tabla de etiquetas.
+  la lista de reubicaciones (formato más arriba); `--symbols FILE` la tabla de etiquetas, como la escribe `v32as --symbols`: cada etiqueta de nivel superior, tipo `F` (sigue código) o `D`; las `.etiquetas`
+  locales al archivo se omiten salvo con `--symbols-all` (entonces son `function.local`, como en `v32as --symbols-all`; las filas de `%define` y de `DATASYM+N`
+  de esa opción necesitan el código fuente y no se escriben).
 - `-A, --archive FILE` crea un archivo de biblioteca (`V32-VARC`) con los objetos dados, en lugar de enlazar. Los archivos de biblioteca dados como operandos o con
   `-L DIR -l NAME` (`DIR/NAME.v32a`, si no `DIR/libNAME.a`; `.` se busca siempre en último lugar) se explotan después de los objetos, y un miembro se enlaza
-  solo cuando define un símbolo aún sin definir.
+  solo cuando define un símbolo que sigue sin definir en ese momento: uno que un objeto dado en la línea de órdenes ya define no es motivo
+  (`v32asld -o x.vbin main.v32ob box.v32ob libgfx.a` enlaza `box.v32ob` y no extrae además `box` del archivo).
 - `--entry SYMBOL` pone al principio un `jmp SYMBOL` de dos palabras, salvo que el símbolo ya sea la primera palabra.
 - `--v32x --data N [--entry SYMBOL|OFFSET]` escribe un ejecutable V32X (cabecera + imagen enlazada en 0x100000; `-O` cambia la base; `-b`/`-c` y `-g vbin|v32`
   se rechazan).
@@ -573,6 +581,9 @@ oficial lo deja pasar; `--standard` también, con una advertencia).
   conoce el ensamblador, los operadores `( ) + - ! ~ * / % << >> < <= > >= == != & ^ | && || ?:` con la precedencia de C
   (`&&`, `||` y `?:` no evalúan lo que se saltan), y las funciones `int() float() abs() min() max()
   floor() ceil() round()`. Una operación con un operando flotante es una operación en coma flotante (`7/2` es 3, `7/2.0` es 3.5).
+  `floor()`, `ceil()` y `round()` dan un entero (`round(9.6)` es `10`, `round(-2.5)` es `-3`: las mitades se alejan
+  del cero), así que `integer %eval(round(X))` funciona; un argumento entero se devuelve sin cambios, uno flotante fuera
+  del rango de 32 bits es un error, y `float(round(X))` da la forma flotante.
 - **`%assign NAME expr`** calcula un valor ahora: `%assign N N + 1`. (`%eval NAME expr` es lo mismo.)
 - **`%eval(expr)`** en cualquier lugar de una línea se sustituye por el valor: `mov R0, %eval(WIDTH * 2 + 1)` se convierte en
   `mov R0, 641`. Esto es lo que permite que los símbolos participen en aritmética, algo que `%define MATH A+B` no puede hacer:
@@ -660,6 +671,10 @@ niveles y un `%rep` a 1.000.000 de iteraciones. Los errores desde dentro de
 una expansión se informan en la línea de la invocación con un `note: in
 expansion of macro 'X' (defined at file:line)`; `-g` también atribuye el
 código generado a la invocación.
+Las notas pertenecen a la línea, no a la fase que encuentra el problema: un error o aviso del propio ensamblador (una instrucción desconocida, un operando
+incorrecto, una etiqueta duplicada o indefinida, `global` de una etiqueta que nunca se define) en una línea que vino de un archivo `%include`, de una macro o de un `%rep`
+lleva las mismas notas que un error del preprocesador: `file:line: note: included from here` por cada nivel de `%include`, `note: in expansion of macro 'X' (defined at
+file:line)` por cada nivel de macro, `note: in %rep, iteration N`. Una línea del archivo principal que ninguna macro ni `%rep` produjo no lleva ninguna.
 
 ## Definición del cartucho y scripts de construcción
 
@@ -721,9 +736,13 @@ es el nombre de la salida, sin `%version` es `1.0`. El texto se escapa
 **`--build-scripts`** escribe `Make.sh` y `Make.bat`, que reconstruyen el
 cartucho a partir de los fuentes, desde el optimizador en adelante:
 
-1. **Optimizar**: `v32as -E -P` escribe el código fuente preprocesado (`FILEPre.asm`), y luego `v32opt -O3 FILEPre.asm -o FILEOpt.asm`; solo cuando `v32opt` está en el
+1. **Optimizar**: `v32as -E -P --keep-locals` escribe el código fuente preprocesado (`FILEPre.asm`), y luego `v32opt -O3 FILEPre.asm -o FILEOpt.asm`; solo cuando `v32opt` está en el
    `PATH` (o `V32OPT` lo nombra) y `NO_OPT` no está definida. `V32OPT_FLAGS` sustituye a `-O3`. El optimizador recibe el texto preprocesado porque no
    conoce `%macro`, `%if` ni `%rep`: lee cada rama como código que se ejecuta una tras otra, y eliminó un `mov` que la rama `%else` "sobrescribía".
+   `--keep-locals` deja las `.etiquetas` locales al archivo como las escribió el compilador: `v32opt` toma por función toda etiqueta que empieza por `__function_`, así que
+   `.for_1_start` renombrada a `__function_f__for_1_start` convertía cada bucle en una función aparte y sus pasos de bucles y de promoción no tenían nada que hacer (el
+   checksum del capítulo 16: 55 transformaciones y 790 ciclos por fotograma sobre el texto del compilador, 7 y 1951 sobre el renombrado). Solo se conservan las etiquetas
+   locales al archivo: macros, `%if`, `%rep`, `%include` y los `%define` se siguen expandiendo (`v32opt` lee por sí mismo los números de `%define`, pero el texto expandido le es equivalente).
 2. **Ensamblar**: `v32as` de nuevo, con las opciones de la ejecución que escribió el script (`-b`/`-c`, `-D`, `-U`, `-I`, `-w`, `-W...`, `-g`, `--map`)
    más `--rom-xml` / `--rom-xml-opt`, de modo que las definiciones siguen a las líneas `%title` y `%texture` en cada compilación; luego lo mismo para `FILEOpt.asm`.
 3. **Convertir**: `png2vircon IN.png -o OUT.vtex` y `wav2vircon IN.wav -o OUT.vsnd` para cada recurso que lo necesite.
