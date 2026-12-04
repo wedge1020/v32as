@@ -914,7 +914,8 @@ cartouche à partir des sources, à commencer par l'optimiseur :
 1. **Optimiser** : `v32as -E -P --keep-locals` écrit la source préprocessée (`FILEPre.asm`),
    puis `v32opt -O3 FILEPre.asm -o FILEOpt.asm` ; seulement quand `v32opt` est
    dans le `PATH` (ou que `V32OPT` le nomme) et que `NO_OPT` n'est pas défini.
-   `V32OPT_FLAGS` remplace `-O3`. L'optimiseur reçoit le texte préprocessé
+   `V32OPT_FLAGS` remplace `-O3`. Un `bin/NAMEOpt.v32` antérieur est d'abord
+   supprimé, pour qu'un jumeau sauté ou échoué n'en laisse pas un ancien. L'optimiseur reçoit le texte préprocessé
    parce qu'il ne connaît pas `%macro`, `%if` ni `%rep` : il lit chaque
    branche comme du code qui s'exécute à la suite, et il a supprimé un `mov`
    que la branche `%else` « écrasait ».

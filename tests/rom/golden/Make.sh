@@ -44,6 +44,8 @@ fi
 
 # create the output folders, since the development tools will not
 mkdir -p bin || abort_build
+# an optimized cartridge from an earlier build is not current: it is made again below, or not at all
+rm -f bin/gameOpt.v32
 
 echo
 echo Optimize the ASM code
@@ -76,7 +78,7 @@ echo Pack the ROM
 echo --------------------------
 "$PACKROM" game.xml -o bin/game.v32 || abort_build
 if [ "$OPT_OK" = 1 ]; then
-    "$PACKROM" gameOpt.xml -o bin/gameOpt.v32 || echo "warning: the optimized (Opt) cartridge could not be packed"
+    "$PACKROM" gameOpt.xml -o bin/gameOpt.v32 || { echo "warning: the optimized (Opt) cartridge could not be packed"; rm -f bin/gameOpt.v32; }
 fi
 
 echo

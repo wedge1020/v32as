@@ -737,7 +737,7 @@ es el nombre de la salida, sin `%version` es `1.0`. El texto se escapa
 cartucho a partir de los fuentes, desde el optimizador en adelante:
 
 1. **Optimizar**: `v32as -E -P --keep-locals` escribe el código fuente preprocesado (`FILEPre.asm`), y luego `v32opt -O3 FILEPre.asm -o FILEOpt.asm`; solo cuando `v32opt` está en el
-   `PATH` (o `V32OPT` lo nombra) y `NO_OPT` no está definida. `V32OPT_FLAGS` sustituye a `-O3`. El optimizador recibe el texto preprocesado porque no
+   `PATH` (o `V32OPT` lo nombra) y `NO_OPT` no está definida. `V32OPT_FLAGS` sustituye a `-O3`. Antes se borra un `bin/NAMEOpt.v32` anterior, para que un gemelo omitido o fallido no deje uno viejo. El optimizador recibe el texto preprocesado porque no
    conoce `%macro`, `%if` ni `%rep`: lee cada rama como código que se ejecuta una tras otra, y eliminó un `mov` que la rama `%else` "sobrescribía".
    `--keep-locals` deja las `.etiquetas` locales al archivo como las escribió el compilador: `v32opt` toma por función toda etiqueta que empieza por `__function_`, así que
    `.for_1_start` renombrada a `__function_f__for_1_start` convertía cada bucle en una función aparte y sus pasos de bucles y de promoción no tenían nada que hacer (el

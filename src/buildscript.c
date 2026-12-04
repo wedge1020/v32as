@@ -1399,6 +1399,25 @@ static void  render_common (script_t *s, const plan_t *pl)
             sb_puts (&s -> b, " || abort_build\n");
         }
     }
+
+    // a twin left by an earlier build would pass for this build's when the twin is skipped or fails
+    if (pl -> has_opt)
+    {
+        if (s -> bat)
+        {
+            sb_puts (&s -> b, "REM an optimized cartridge from an earlier build is not current: it is made again below, or not at all\r\nif exist ");
+            put_bat (&s -> b, pl -> rom_opt, 1);
+            sb_puts (&s -> b, " del ");
+            put_bat (&s -> b, pl -> rom_opt, 1);
+            sb_puts (&s -> b, "\r\n");
+        }
+        else
+        {
+            sb_puts (&s -> b, "# an optimized cartridge from an earlier build is not current: it is made again below, or not at all\nrm -f ");
+            put_sh (&s -> b, pl -> rom_opt);
+            sb_puts (&s -> b, "\n");
+        }
+    }
 }
 
 static char  *render_sh (const plan_t *pl)
@@ -1458,7 +1477,9 @@ static char  *render_sh (const plan_t *pl)
         put_sh (&s.b, pl -> xml_opt);
         sb_puts (&s.b, " -o ");
         put_sh (&s.b, pl -> rom_opt);
-        sb_puts (&s.b, " || echo \"warning: the optimized (Opt) cartridge could not be packed\"\nfi\n");
+        sb_puts (&s.b, " || { echo \"warning: the optimized (Opt) cartridge could not be packed\"; rm -f ");
+        put_sh (&s.b, pl -> rom_opt);
+        sb_puts (&s.b, "; }\nfi\n");
     }
 
     sb_puts (&s.b, "\necho\necho BUILD SUCCESSFUL\n");
@@ -1526,7 +1547,9 @@ static char  *render_bat (const plan_t *pl)
         put_bat (&s.b, pl -> xml_opt, 1);
         sb_puts (&s.b, " -o ");
         put_bat (&s.b, pl -> rom_opt, 1);
-        sb_puts (&s.b, "\r\n    if errorlevel 1 echo warning: the optimized Opt cartridge could not be packed\r\n)\r\n");
+        sb_puts (&s.b, "\r\n    if errorlevel 1 (\r\n        echo warning: the optimized Opt cartridge could not be packed\r\n        del ");
+        put_bat (&s.b, pl -> rom_opt, 1);
+        sb_puts (&s.b, " 2>nul\r\n    )\r\n)\r\n");
     }
 
     sb_puts (&s.b, "goto :succeeded\r\n\r\n:failed\r\necho.\r\necho BUILD FAILED\r\nexit /b 1\r\n\r\n"

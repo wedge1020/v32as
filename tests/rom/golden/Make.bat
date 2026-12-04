@@ -48,6 +48,8 @@ if "%HAVE_OPT%"=="0" echo note: v32opt not used -- skipping the optimized Opt bu
 
 REM create the output folders, since the development tools will not
 if not exist bin mkdir bin
+REM an optimized cartridge from an earlier build is not current: it is made again below, or not at all
+if exist bin\gameOpt.v32 del bin\gameOpt.v32
 
 echo.
 echo Optimize the ASM code
@@ -91,7 +93,10 @@ echo --------------------------
 "%PACKROM%" game.xml -o bin\game.v32 || goto :failed
 if "%OPT_OK%"=="1" (
     "%PACKROM%" gameOpt.xml -o bin\gameOpt.v32
-    if errorlevel 1 echo warning: the optimized Opt cartridge could not be packed
+    if errorlevel 1 (
+        echo warning: the optimized Opt cartridge could not be packed
+        del bin\gameOpt.v32 2>nul
+    )
 )
 goto :succeeded
 

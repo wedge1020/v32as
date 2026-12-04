@@ -5,6 +5,16 @@ listed here is described in `README.md`; this file records what each round (a se
 projects that use the assembler) added or fixed. Before round 9 the assembler had the features described in the
 README's "History and compatibility" section and the preprocessor phases 1 to 3 of `docs/PREPROCESSOR.md`.
 
+## 20261204-dev: no stale optimized cartridge
+
+From the v32opt tutorial of v32ref.
+
+- **The generated scripts remove an old optimized cartridge.** `Make.sh` and `Make.bat` delete `bin/NAMEOpt.v32` before
+  building (and again if packing it fails), so after a build that skipped the optimized steps (`NO_OPT`, no v32opt) or
+  failed them, `bin/` never holds the twin of an older program next to the new regular cartridge. v32cc's, v32lua's
+  and v32c++'s scripts do the same from their `20261204-dev`. Tests: the golden `tests/rom/golden/Make.sh` and
+  `Make.bat`; `make test` passes.
+
 ## 20261128-dev: output folders
 
 - **Missing output folders are created.** `-o obj/game.vbin` used to fail with "cannot write 'obj/game.vbin': No such

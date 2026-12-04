@@ -719,7 +719,7 @@ the  output's name,  without  `%version`  it is  `1.0`.  Text is  escaped
 cartridge from the sources, from the optimizer on:
 
 1. **Optimize**: `v32as -E -P --keep-locals` writes the preprocessed source (`FILEPre.asm`), then `v32opt -O3 FILEPre.asm -o FILEOpt.asm`; only when `v32opt` is on the
-   `PATH` (or `V32OPT` names it) and `NO_OPT` is not set. `V32OPT_FLAGS` replaces `-O3`. The optimizer gets the preprocessed text because it does not
+   `PATH` (or `V32OPT` names it) and `NO_OPT` is not set. `V32OPT_FLAGS` replaces `-O3`. An older `bin/NAMEOpt.v32` is deleted first, so a skipped or failed twin never leaves a stale one. The optimizer gets the preprocessed text because it does not
    know `%macro`, `%if` or `%rep`: it reads every branch as code that runs in turn, and it deleted a `mov` that the `%else` branch "overwrote".
    `--keep-locals` leaves the file-local `.labels` as the compiler wrote them: `v32opt` takes every label that starts with `__function_` for a
    function, so `.for_1_start` renamed to `__function_f__for_1_start` made each loop a function of its own and its loop and promotion passes had
