@@ -5,6 +5,27 @@ listed here is described in `README.md`; this file records what each round (a se
 projects that use the assembler) added or fixed. Before round 9 the assembler had the features described in the
 README's "History and compatibility" section and the preprocessor phases 1 to 3 of `docs/PREPROCESSOR.md`.
 
+## 20261205-dev: Makefile output, other media formats, one set of messages
+
+- **Makefile: the first `make` learns the included files.** The run that writes the `Makefile` writes no dependency file, so the first `make` took the output as current and a changed include went unnoticed. The compile rule now touches a stamp (`NAME.d.made`), and `make` compiles again whenever something else wrote the output last (the generating run, `Make.sh`, a command typed by hand).
+- **`--build-scripts=make`** writes a GNU `Makefile` with the steps of `Make.sh` (`sh,bat,make` in any combination;
+  `--build-scripts` alone is still `sh,bat`). It rebuilds what changed, including `%include`d files; `make clean`
+  removes what it built. `make NO_OPT=1`, `V32OPT`, `V32OPT_FLAGS`; a failing optimized step is a warning; a
+  `Makefile` that v32as did not write is not replaced.
+- **MEDIAtoVIRCON in the asset conversion.** PNG and WAV are converted by `png2vircon` and `wav2vircon` as before;
+  MEDIAtoVIRCON stands in when the stock converter is not found (`FORCE_MEDIACONV=1`: always). Other media (`.jpg`,
+  `.gif`, `.bmp`, `.tga`, `.webp`, `.mp3`, `.ogg`, `.flac`, ...) are converted by it; `MEDIACONV` names the program. In
+  a BIOS build the sounds it converts get `--bios`. A project with only PNG and WAV does not need it.
+- **The same messages in every tool's scripts**: `note: v32opt not used -- skipping the optimized (Opt) build`,
+  `warning: v32opt failed -- skipping the optimized (Opt) build`, `warning: the optimized code did not assemble --
+  skipping the optimized (Opt) build`, `warning: the optimized cartridge was not packed`, `ERROR: NAME is needed to
+  build, but was not found in PATH`, `ERROR: NAME is needed to convert media other than PNG and WAV, but was not found
+  in PATH`. The shared part of the generators is `v32build.h`, the same file in v32as, v32cc, v32c++ and v32lua.
+- **`--title-opt=TEXT` and `--no-diff-opt-title`** set the title of the optimized cartridge.
+- `src/buildscript.c`, `inc/buildscript.h`, `inc/v32build.h`, `src/main.c`; `--help`, README, `docs/USAGE*.md` and man
+  pages (en/es/fr). Tests: `tests/rom_tests.sh` (with a stand-in `tests/rom/stubs/MEDIAtoVIRCON`), the golden
+  `Make.sh` and `Make.bat`.
+
 ## 20261204-dev: no stale optimized cartridge
 
 From the v32opt tutorial of v32ref.

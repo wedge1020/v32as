@@ -1,10 +1,11 @@
 //
-// buildscript.h: the ROM definition (XML for packrom) and the Make.sh / Make.bat build scripts of v32as
+// buildscript.h: the ROM definition (XML for packrom) and the Make.sh / Make.bat / Makefile build scripts of v32as
 //
 // v32as itself only assembles.  When the program says what the cartridge is made of (%title, %version, %texture,
 // %sound; see pp.h) it can also write the definition packrom reads (--rom-xml) and the scripts that rebuild the
 // whole cartridge from the sources: optimize with v32opt (when it is installed), assemble, convert the images and
-// sounds with png2vircon / wav2vircon, pack with packrom (--build-scripts).  Modelled on v32cc's build scripts.
+// sounds (png2vircon / wav2vircon for .png / .wav, MEDIAtoVIRCON for other formats), pack with packrom
+// (--build-scripts).  Modelled on v32cc's build scripts.
 //
 ////////////////////////////////////////////////////////////////////////////////////////
 
@@ -30,6 +31,9 @@ void  bs_args_free (bs_args_t *a);
 // The environment variable a build script sets: a v32as started from inside a build never rewrites the scripts
 #define BS_ENV_GUARD  "V32AS_BUILD_SCRIPT"
 
+// --title-opt=TEXT (or NULL) and --no-diff-opt-title: the title of the optimized definition
+void  bs_set_opt_title (const char *text, int same);
+
 // Write the ROM definition for packrom to XML_PATH.  VBIN_PATH is the binary the definition names; the file names
 // in it are relative to XML_PATH's directory.  optimized: the twin for the v32opt build ("<title> [optimized]").
 // fallback_title: the title when the source has no %title (the program's name).  Returns 0, or -1 with the
@@ -46,7 +50,7 @@ typedef struct
     const char *xml;                // the ROM definition: --rom-xml, or NULL for OUTPUT with .xml
     const char *xml_opt;            // its twin for the optimized build, or NULL for NAMEOpt.xml
     const char *dir;                // --build-script-dir, or NULL: next to the first input (its parent for src/ + obj/)
-    const char *formats;            // comma list of sh, bat
+    const char *formats;            // comma list of sh, bat, make
     const bs_args_t *flags;         // the options the assembler is called with
     const bs_args_t *inputs;        // the sources
     const pp_t *pp;                 // the %texture / %sound lists
@@ -70,12 +74,12 @@ bs_names_t;
 void  bs_names      (const bs_job_t *job, bs_names_t *n);
 void  bs_names_free (bs_names_t *n);
 
-// Write Make.sh and/or Make.bat.  A file that was not written by v32as is never touched; one that would not
+// Write Make.sh, Make.bat and/or Makefile.  A file that was not written by v32as is never touched; one that would not
 // change is left alone; one that is replaced is replaced in one step, so a copy being run keeps working.
 // Returns 0 (also when a file was kept), or -1 on a message about a script that could not be written.
 int   bs_emit_scripts (const bs_job_t *job);
 
-// Is FORMATS a valid list ("sh", "bat", "sh,bat")?  Returns the offending word, or NULL.
+// Is FORMATS a valid list ("sh", "bat", "make", "sh,bat" ...)?  Returns the offending word, or NULL.
 const char  *bs_bad_format (const char *formats);
 
 #endif

@@ -82,6 +82,8 @@ typedef struct
     int          build_scripts;     // --build-scripts: 1, --no-build-scripts: -1
     const char  *script_formats;    // --build-scripts=FORMATS
     const char  *script_dir;        // --build-script-dir DIR
+    const char  *title_opt;         // --title-opt=TEXT: the title of the optimized definition
+    int          same_opt_title;    // --no-diff-opt-title
 }
 options_t;
 
@@ -145,8 +147,13 @@ static void  usage (FILE *fp)
            "      --rom-xml=FILE   also write packrom's ROM definition from the source's\n"
            "                       %title, %version, %texture and %sound\n"
            "      --rom-xml-opt=FILE  the same for the optimized (v32opt) build\n"
-           "      --build-scripts[=sh,bat]\n"
-           "                       write Make.sh and Make.bat, which rebuild the cartridge\n"
+           "      --title-opt=TEXT  the title of the optimized definition (default: the\n"
+           "                       title and \" [optimized]\")\n"
+           "      --no-diff-opt-title  give the optimized cartridge the same title\n"
+           "      --build-scripts[=sh,bat,make]\n"
+           "                       write Make.sh and Make.bat (and with make, a Makefile),\n"
+           "                       which rebuild the cartridge; textures and sounds that are\n"
+           "                       not .png / .wav are converted with MEDIAtoVIRCON\n"
            "                       (a script v32as did not write is never replaced)\n"
            "      --build-script-dir=DIR  write them in DIR, not next to the first source\n"
            "      --no-build-scripts  never write them (V32AS_BUILD_SCRIPT=1: the same)\n"
@@ -1035,6 +1042,22 @@ static int  rom_outputs (const options_t *opt, const char *argv0, const char **f
         bs_args_add (&flags, opt -> map, 1);
     }
 
+    if (opt -> title_opt)
+    {
+        char  *t = malloc (strlen (opt -> title_opt) + 16);
+
+        sprintf (t, "--title-opt=%s", opt -> title_opt);
+        bs_args_add (&flags, t, 0);
+        free (t);
+    }
+
+    if (opt -> same_opt_title)
+    {
+        bs_args_add (&flags, "--no-diff-opt-title", 0);
+    }
+
+    bs_set_opt_title (opt -> title_opt, opt -> same_opt_title);
+
     for (i = 0; i < nfiles; i++)
     {
         bs_args_add (&inputs, files[i], 1);
@@ -1235,6 +1258,8 @@ int  main (int  argc, char **argv)
         { "no-build-scripts", no_argument, 0, 1013 },
         { "keep-locals", no_argument,    0, 1015 },
         { "build-script-dir", required_argument, 0, 1014 },
+        { "title-opt", required_argument, 0, 1020 },
+        { "no-diff-opt-title", no_argument, 0, 1021 },
         { "binary",   no_argument,       0, 'B' },
         { "debug",    optional_argument, 0, 'g' },
         { "origin",   required_argument, 0, 'O' },
@@ -1346,6 +1371,8 @@ int  main (int  argc, char **argv)
             case 1012: opt.build_scripts = 1;  opt.script_formats = optarg;  break;
             case 1013: opt.build_scripts = -1;    break;
             case 1014: opt.script_dir = optarg;   break;
+            case 1020: opt.title_opt = optarg;    break;
+            case 1021: opt.same_opt_title = 1;    break;
             case 1015: opt.keep_local_names = 1;  break;
             case 1005:
             {
@@ -1661,7 +1688,7 @@ int  main (int  argc, char **argv)
 
             if (bad != NULL)
             {
-                fprintf (stderr, "v32as: unknown build script format '%s' (use sh, bat or sh,bat)\n", bad);
+                fprintf (stderr, "v32as: unknown build script format '%s' (use sh, bat and/or make)\n", bad);
                 return (2);
             }
         }
