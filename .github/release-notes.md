@@ -1,6 +1,6 @@
 **v32as** is an alternate, drop-in assembler for [Vircon32](https://www.vircon32.com), written in C, with a linker (`v32asld`) beside it. Give it the same source as the official `assemble` and it writes the same bytes; `v32as game.asm` writes `game.vbin` exactly as `assemble game.asm` does. Everything else is an addition you can use or ignore, and `--standard` switches all of it off.
 
-This is a development release (`@VERSION@`) after the first public release: it adds Spanish and French documentation and makes the build, install and release tooling consistent. See `CHANGES.md` for the full history.
+This is the first public release (`@VERSION@`): it adds Spanish and French documentation and makes the build, install and release tooling consistent. See `CHANGES.md` for the full history.
 
 ## How it differs from the official assembler
 
