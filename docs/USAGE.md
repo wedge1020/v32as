@@ -429,7 +429,7 @@ that hold an address, `index,0xVALUE`, so a loader can relocate a module.
 
 ---
 
-## 9. Building a ROM: `%title`, `%texture`, `%sound`
+## 9. Building a ROM: `%title`, `%texture`, `%sound`, `%tone`
 
 A cartridge is the program plus the textures and sounds it uses, packed by
 `packrom` from an XML definition. `v32as` can take both from the source:
@@ -542,6 +542,28 @@ MEDIACONV=/opt/v32/MEDIAtoVIRCON ./Make.sh
 ```
 
 ---
+
+### Music: `%tone` (V32SYNTH)
+
+```
+_main:
+    mov  R0, _tunes_theme
+    call _synth_play
+_frame:
+    call _synth_update          ; once a frame
+    wait
+    jmp  _frame
+
+%tone tunes "chiptune.tone"     ; after the code: the player and the bank go here
+```
+
+`%tone NAME "file.tone"` reads a V32SYNTH tone file (instruments, songs and sound effects in text, the format that
+v32lua, v32cc, v32c++ and V32BASIC read too), writes one looped wave per waveform it uses next to it
+(`v32synth_square.wav` ...) and adds those to the cartridge's sounds like `%sound`, includes the player once, and places
+the bank with a label per name: `_tunes_theme`, `_tunes_coin`, `_tunes_lead`. The calls are `_synth_update`,
+`_synth_play`, `_synth_sfx`, `_synth_stop`, `_synth_playing`, `_synth_note` and `_synth_volume`, with their arguments in
+R0 to R4; the player uses SPU channels 4 to 15 and 243 words of RAM at `V32SYNTH_RAM` (0x3F0000 unless defined first).
+A song costs 2 words a note instead of seconds of 44.1 kHz audio. The whole story, with the format: `docs/SYNTH.md`.
 
 ## 10. Separate assembly and linking: `-C` and `v32asld`
 

@@ -61,6 +61,7 @@ level:
   * [`--standard`](#--standard-the-official-assembler-exactly)
   * [Preprocessor](#preprocessor)
   * [Cartridge definition and build scripts](#cartridge-definition-and-build-scripts)
+  * [Music: `%tone`](#music-tone-v32synth)
   * [Internal registers](#internal-registers-extension)
   * [Verification](#verification)
   * [License](#license)
@@ -71,8 +72,8 @@ Manual    pages     are    in    `man/`:     `v32as(1)`,    `v32asld(1)`,
 
 Other  documents:   **[`docs/USAGE.md`](docs/USAGE.md)  (a  task-oriented
 guide: start here)**, `docs/PREPROCESSOR.md` (preprocessor design notes),
-`docs/OBJECT.md` (object and archive formats), `CHANGES.md` (what changed
-in which round).
+`docs/OBJECT.md` (object and archive formats), `docs/SYNTH.md` (`%tone`
+and the V32SYNTH player), `CHANGES.md` (what changed in which round).
 
 ## Quick start
 
@@ -585,6 +586,7 @@ unterminated  block  is  an  error  (the  official  tool  lets  it  pass;
   preprocessed source with `# LINE "FILE"` markers, `-P` without them).
 - **`%title`, `%version`, `%texture`, `%sound`**: the ROM definition, for `--rom-xml` and `--build-scripts`; see
   [Cartridge definition and build scripts](#cartridge-definition-and-build-scripts).
+- **`%tone NAME "file.tone"`**: a V32SYNTH tone bank and its player; see [Music: `%tone`](#music-tone-v32synth).
 - **`%idefine`, `%xdefine`, `%ixdefine`**: a case-insensitive define; a define whose value is expanded
   now rather than where it is used; both.
 
@@ -787,6 +789,26 @@ make
 make NO_OPT=1
 MEDIACONV=/opt/v32/MEDIAtoVIRCON ./Make.sh
 ```
+
+## Music: `%tone` (V32SYNTH)
+
+`%tone NAME "file.tone"` (an extension) brings in a V32SYNTH tone bank: instruments, songs and sound effects written as
+text, the format that v32lua, v32cc, v32c++ and V32BASIC read too. It writes one looped wave per waveform the file uses
+next to it and adds them to the cartridge's sounds (as `%sound` would, so `--rom-xml` and the build scripts handle them),
+includes the player (`lib/v32synth.inc`) once, and places the bank with a label per name (`_NAME_theme`, `_NAME_lead`).
+Put it after the code, where data goes.
+
+```
+    mov  R0, _tunes_theme
+    call _synth_play            ; R0 = a song; _synth_sfx, _synth_stop, _synth_playing take a cue in R0 too
+    ...
+    call _synth_update          ; once a frame, before wait
+%tone tunes "chiptune.tone"
+```
+
+The player uses SPU channels 4 to 15 and 243 words of RAM at `V32SYNTH_RAM` (0x3F0000 unless the program defines it
+first), keeps every register but R0, and sounds the same, sample for sample, as the C player of v32cc. See
+[`docs/SYNTH.md`](docs/SYNTH.md).
 
 ## Internal registers (extension)
 

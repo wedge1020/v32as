@@ -209,6 +209,7 @@ set(V32AS_CORE_SRC
     src/pp.c
     src/buildscript.c
     src/ppexpr.c
+    src/v32synth.c
     src/main.c)
 file(GLOB V32AS_HEADERS "${CMAKE_CURRENT_SOURCE_DIR}/inc/*.h")
 

@@ -1,0 +1,243 @@
+# V32SYNTH in v32as: `%tone` and the assembly player
+
+V32SYNTH is a tone synth shared by the v32 tools (v32lua, v32cc, v32c++, V32BASIC, v32as): one `.tone` text file holds
+instruments, songs and sound effects; the tool turns it into a table in ROM plus one short looped sound per waveform,
+and a small player built on the Vircon32 SPU plays it note by note, a frame at a time. A song costs 2 words a note instead
+of the seconds of 44.1 kHz audio a VSND needs. The format and the player behave the same in every tool, so a `.tone` file
+moves between languages unchanged, and a cartridge sounds the same sample for sample whichever tool built it.
+
+`%tone` is an extension: it is an error with `--standard`.
+
+## Using it
+
+```
+%title "Synth demo"
+
+_main:
+    mov   R0, _tunes_theme          ; a song from the file
+    call  _synth_play
+_frame:
+    in    R0, INP_GamepadButtonA
+    ieq   R0, 1                     ; pressed this frame
+    jf    R0, _no_coin
+    mov   R0, _tunes_coin
+    call  _synth_sfx
+_no_coin:
+    call  _synth_update             ; once a frame, before the wait
+    wait
+    jmp   _frame
+
+%tone tunes "music/chiptune.tone"   ; NAME "file": the bank and the player go here, after the code
+```
+
+`%tone NAME "file"`:
+
+* reads and checks the file (an error names the `.tone` file and its line);
+* writes one looped wave per waveform the file uses, `v32synth_<wave>.wav`, next to the `.tone` (rewritten only when its
+  bytes change), and adds it to the cartridge's sounds as `%sound` would: `--rom-xml` lists the `.vsnd` and the build
+  scripts convert the WAVs like any `%sound`. The waves are numbered after the sounds named before the `%tone`;
+* includes the player, `lib/v32synth.inc`, the first time (a second `%tone` only adds its bank);
+* places the bank: `_v32synth_bank_NAME:` and a label for each name in the file, `_NAME_theme` for a song or a sound
+  effect, `_NAME_lead` for an instrument, in `integer` lines. A label can be used before the `%tone` line;
+* adds the `.tone` to the dependencies (`-MD`).
+
+The bank and the player are code and data where the `%tone` line stands, so put it after the program's last instruction,
+where data goes. `NAME` is an identifier; one program may have several banks, each with its own labels. With separate
+assembly (`-C`) the sounds are not stored in the object, like `%sound`: give `%tone` in the source of the final run.
+
+The player uses SPU channels 4 to 15 (8 voices for music, 4 for effects); keep your own sounds on channels 0 to 3. It
+keeps 243 words of RAM at `V32SYNTH_RAM`, 0x3F0000 unless the program defines another address before the first `%tone`
+(`%define V32SYNTH_RAM 0x200000`). RAM starts at zero, which is the player's silent state, so nothing needs to be set up.
+
+## Calls
+
+Each is a `call`. Every register is kept except R0 where a result comes back.
+
+| Call | Takes | Does |
+|---|---|---|
+| `_synth_update` | | advance every voice by one frame. Call it once a frame, before `wait`. |
+| `_synth_play` | R0 = a song | start the song on the music voices; the song that was playing stops |
+| `_synth_sfx` | R0 = a sfx | start it on the effect voices, round robin (effects can overlap) |
+| `_synth_stop` | R0 = a cue, or 0 | stop the voices that play that cue; 0 stops the music voices |
+| `_synth_playing` | R0 = a cue, or 0 | R0 = 1 while a voice plays that cue (0: while any music voice plays), else 0 |
+| `_synth_note` | R0 voice 1..12, R1 instrument, R2 note, R3 frames, R4 volume | one note: `note` a MIDI number (60 = middle C; 0 releases the voice), `frames` how long before the release (0 = held), `volume` 0..15 |
+| `_synth_volume` | R0 = 0..15 | master volume (15 at the start) |
+| `_synth_init` | | every voice silent and the volume back to 15 (not needed at the start) |
+
+They are the C calls of `<v32synth.h>` in v32cc and v32c++, with the same names after the leading `_`. Nothing is checked
+at run time: R0 must be a label of a bank.
+
+## Costs (v32sim, 20261217)
+
+| Program | Cycles a frame (of 250,000) |
+|---|---|
+| a 7-voice song and 4 effects (`chiptune.tone`) | 595 mean, 848 p95, 1,310 max |
+| the same program in C (v32cc) | 1,273 mean, 1,807 p95, 2,765 max |
+
+The player is about 800 words of code (3.2 KB); the waveforms are about 28 KB of the cartridge (16 KB of it the long `noise` wave, only
+if an instrument uses it). The audio is the same, sample for sample, as the v32cc and v32lua cartridges of the same
+program.
+
+## Previewing
+
+`v32tone` (from v32lua) renders a song or effect to a WAV without a cartridge, checks a file for clipping, imports MIDI,
+and bakes a song into a single VSND when you would rather play it with `play_sound`:
+
+```
+v32tone check  music/chiptune.tone
+v32tone render music/chiptune.tone theme theme.wav
+v32tone midi   song.mid -o song.tone
+```
+
+## The `.tone` format (format 1)
+
+A line-based text file. Comments: `#` at the start of a line, or `;` or `//`
+anywhere. Names are letters, digits and `_`, case sensitive.
+
+```
+tempo 132
+
+instrument lead wave=pulse25 vol=0.6 adsr=1,8,0.6,10 vibrato=0.15,6,12
+instrument bass wave=nestri  vol=0.8 adsr=0,4,0.8,3
+instrument kick wave=sine    vol=0.8 adsr=0,6,0,0 slide=-1.6 pitch=c3
+
+song theme loop
+1: @lead o4 l8 [e g a >c< b a g e]2
+2: @bass o2 l8 [c c >c< c a a >a< a]2
+3: @kick l4 [c c c c]4
+end
+
+sfx coin
+1: @lead o6 l32 b >e8
+end
+```
+
+### `tempo N`
+
+Default tempo in beats a minute (default 120) for the songs after it. A
+quarter note lasts `3600 / N` frames.
+
+### `instrument NAME key=value ...`
+
+| Key | Value | Default |
+|---|---|---|
+| `wave=` | `sine` `triangle` `nestri` `saw` `square` `pulse25` `pulse12` `noise` `pnoise` (`pulse75` = `pulse25`, `pulse50` = `square`) | `square` |
+| `vol=` | 0 to 1 | 0.5 |
+| `adsr=` or `env=` | attack, decay (frames), sustain (0 to 1), release (frames) | `0,0,1,4` |
+| `vibrato=` or `vib=` | depth (semitones), rate (Hz)[, delay (frames)] | none |
+| `slide=` | semitones a frame (negative: down), from the note-on | 0 |
+| `detune=` | semitones (fractions allowed) | 0 |
+| `pitch=` | a note (`c3`, `f#5`): every note plays at this pitch (drums) | none |
+| `arp=` | up to 4 semitone offsets, cycled (`0,4,7` = major chord) | none |
+| `arpspeed=` | frames per arpeggio step | 2 |
+
+Instruments are numbered in file order (from 0) across all banks of a
+program, in hint order. At most 255.
+
+### `song NAME [loop] [tempo=N]` ... `end`, `sfx NAME [tempo=N]` ... `end`
+
+A song or a sound effect: one to eight channel lines, `1:` to `8:` (or `A:`
+to `H:`). A line may continue on the next line with the same label. `loop`
+makes the song start again at its end, or at each line's `$`. Songs and
+sound effects share one numbering (cues, from 0, in file order).
+
+The difference: `_synth_play` starts a song on the music voices (it stops the
+song that was playing), `_synth_sfx` starts an effect on the effect voices
+(several can overlap, round robin).
+
+### Channel lines: MML
+
+| Command | Meaning |
+|---|---|
+| `c d e f g a b` | a note; `+` or `#` sharp, `-` flat; then an optional length and dots (`c4.`, `e8`) |
+| `r` or `p` | rest, with an optional length |
+| `n<0..127>[,len]` | a MIDI note number (`n60` = middle C; `n0` is a rest) |
+| `l<len>` | default length (`l8` = eighths; default 4) |
+| `o<0..9>`, `>`, `<` | octave (default 4; `o4 a` is 440 Hz), up, down |
+| `&` | tie to the next note (`c4&c16`) |
+| `^<len>` | lengthen the last note |
+| `v<0..15>` | note volume (default 15), times the instrument volume |
+| `q<1..8>` | gate: how much of each note sounds, in eighths (default 8: held to the next note) |
+| `MN` `ML` `MS` | normal (q7), legato (q8), staccato (q6); `MF`/`MB` ignored |
+| `t<bpm>` | tempo from here (this channel) |
+| `k<n>` | transpose by n semitones (`k-2`) |
+| `@name` or `@<n>` | instrument by name or number |
+| `[ ... ]N` | repeat N times (nested) |
+| `$` | loop point for a looping song (the line starts again here, not at its start) |
+| `\|` | ignored (bar lines for reading) |
+
+Lengths are rounded to whole frames when the song is compiled, with the
+rounding error carried, so channels stay in step.
+
+### Checks
+
+The compiler (and `v32tone check`) refuses an unknown key, wave, instrument
+or command, with the file and line. It warns when a looping song's
+channels have different lengths (`channel 3 is 7.27 s of 14.55 s: it drifts
+as the song loops`) and `v32tone check` warns when the mix would go past the
+SPU's 16-bit range (the SPU wraps, it does not clip, so that is a loud
+click): `TOO LOUD: wraps in N samples`.
+
+## The player
+
+### Waves
+
+Each waveform the file uses is one SPU sound, looped from sample 0 to its
+last sample. The SPU's loop period is `LoopEnd - LoopStart`, so a wave of
+period P is stored as P + 1 samples, the last equal to the first, with
+LoopEnd = P. Tonal waves: P = 256. `noise`: P = 4096 (a 15-bit LFSR, tap bit
+1; the pitch of a noise note is scaled so that `c8` is a hiss and `c3` a
+rumble). `pnoise`: P = 93 (tap bit 6). Peak amplitude 8000, so eight full
+voices plus four effects at volume 1 fit in 16 bits in the usual case.
+
+### Pitch
+
+`speed = 2 ^ ((note + detune + slide + arp + vibrato - 69) / 12) * speedA4`,
+with `speedA4 = 440 * P / 44100`. Notes are MIDI numbers (69 = A4 = 440 Hz).
+Vibrato is a sine of the given depth and rate, starting after its delay;
+slide adds its rate every frame; the arpeggio steps every `arpspeed` frames.
+
+### Envelope and volume
+
+Linear ADSR in frames: attack from 0 to 1, decay to the sustain level,
+sustain until the note's gate ends, release to 0. Channel volume = level x
+instrument volume x note volume (`v`/15) x master volume, written every
+frame. A note-on is STOP, ASSIGN sound, set volume and speed, PLAY (a sound
+can only be assigned to a stopped channel, and PLAY takes the loop flag from
+the sound, so the player sets it before ASSIGN).
+
+
+## The player
+
+### Waves
+
+Each waveform the file uses is one SPU sound, looped from sample 0 to its
+last sample. The SPU's loop period is `LoopEnd - LoopStart`, so a wave of
+period P is stored as P + 1 samples, the last equal to the first, with
+LoopEnd = P. Tonal waves: P = 256. `noise`: P = 4096 (a 15-bit LFSR, tap bit
+1; the pitch of a noise note is scaled so that `c8` is a hiss and `c3` a
+rumble). `pnoise`: P = 93 (tap bit 6). Peak amplitude 8000, so eight full
+voices plus four effects at volume 1 fit in 16 bits in the usual case.
+
+### Pitch
+
+`speed = 2 ^ ((note + detune + slide + arp + vibrato - 69) / 12) * speedA4`,
+with `speedA4 = 440 * P / 44100`. Notes are MIDI numbers (69 = A4 = 440 Hz).
+Vibrato is a sine of the given depth and rate, starting after its delay;
+slide adds its rate every frame; the arpeggio steps every `arpspeed` frames.
+
+### Envelope and volume
+
+Linear ADSR in frames: attack from 0 to 1, decay to the sustain level,
+sustain until the note's gate ends, release to 0. Channel volume = level x
+instrument volume x note volume (`v`/15) x master volume, written every
+frame. A note-on is STOP, ASSIGN sound, set volume and speed, PLAY (a sound
+can only be assigned to a stopped channel, and PLAY takes the loop flag from
+the sound, so the player sets it before ASSIGN).
+
+
+### Timing
+
+`_synth_update` does everything: per voice, the gate countdown, the song's events, the envelope, the pitch, then the SPU
+speed and volume. Note lengths are whole frames (60 a second), rounded when the file is read with the error carried, so
+channels stay in step.

@@ -603,6 +603,7 @@ oficial lo deja pasar; `--standard` también, con una advertencia).
   código fuente preprocesado con marcadores `# LINE "FILE"`, `-P` sin ellos).
 - **`%title`, `%version`, `%texture`, `%sound`**: la definición de ROM, para `--rom-xml` y `--build-scripts`; consulta
   [Definición del cartucho y scripts de construcción](#definición-del-cartucho-y-scripts-de-construcción).
+- **`%tone NAME "file.tone"`**: un banco de tonos V32SYNTH y su reproductor; consulta `docs/SYNTH.md` (en inglés).
 - **`%idefine`, `%xdefine`, `%ixdefine`**: una definición que no distingue mayúsculas de minúsculas; una definición cuyo valor se expande
   ahora en lugar de donde se usa; ambas cosas.
 

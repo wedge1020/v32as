@@ -754,6 +754,7 @@ avertissement).
 - **`%title`, `%version`, `%texture`, `%sound`** : la définition de ROM, pour
   `--rom-xml` et `--build-scripts` ; voir [Définition de la cartouche et
   scripts de construction](#définition-de-la-cartouche-et-scripts-de-construction).
+- **`%tone NAME "file.tone"`** : une banque de sons V32SYNTH et son lecteur ; voir `docs/SYNTH.md` (en anglais).
 - **`%idefine`, `%xdefine`, `%ixdefine`** : un define insensible à la casse ;
   un define dont la valeur est développée tout de suite plutôt que là où il
   est utilisé ; les deux.

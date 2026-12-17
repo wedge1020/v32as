@@ -5,6 +5,25 @@ listed here is described in `README.md`; this file records what each round (a se
 projects that use the assembler) added or fixed. Before round 9 the assembler had the features described in the
 README's "History and compatibility" section and the preprocessor phases 1 to 3 of `docs/PREPROCESSOR.md`.
 
+## 20261217-dev: `%tone`, the V32SYNTH tone synth
+
+- **`%tone NAME "file.tone"`** (an extension) brings in a V32SYNTH tone bank: instruments, songs and sound effects in
+  text, the format v32lua, v32cc, v32c++ and V32BASIC read too. It writes one looped wave per waveform the file uses next
+  to it (`v32synth_<wave>.wav`, rewritten only when its bytes change), adds them to the cartridge's sounds as `%sound`
+  would (numbered after the sounds named before it; `--rom-xml` and the build scripts convert them), includes the player
+  once and places the bank: `_v32synth_bank_NAME:` and `_NAME_member:` labels in `integer` lines. The `.tone` file is a
+  dependency (`-MD`). A tone file error names the file and its line.
+- **The player, `lib/v32synth.inc`**: `_synth_update` (once a frame), `_synth_play`, `_synth_sfx`, `_synth_stop` and
+  `_synth_playing` (R0 = a cue; 0 = the music voices for the last two), `_synth_note` (R0 to R4), `_synth_volume`,
+  `_synth_init` (optional). Every register but R0 is kept. SPU channels 4 to 15, 243 words of RAM at `V32SYNTH_RAM`
+  (0x3F0000 unless the program defines it first). It follows the C player of v32cc step for step: a test program's audio
+  is identical, sample for sample, to the same program built with v32cc, at 595 cycles a frame on average against 1,273.
+- `src/v32synth.c` and `inc/v32synth.h` are the V32SYNTH core shared with v32lua, v32cc, v32c++ and V32BASIC (format
+  reader, wave tables, `v32s_asm_bank`). `src/pp.c` (`%tone`; the sound list code is now `rom_add_res`, shared by
+  `%texture`, `%sound` and `%tone`), Makefile and CMakeLists.txt.
+- Documents: `docs/SYNTH.md` (new), README (en, a line in es/fr), `docs/USAGE*.md` section 9, `v32as-language(7)`,
+  `v32as(1)` (en/es/fr), `--help`. Tests: `tests/tone_tests.sh` (23 checks, run by `make test`).
+
 ## 20261205-dev: Makefile output, other media formats, one set of messages
 
 - **Makefile: the first `make` learns the included files.** The run that writes the `Makefile` writes no dependency file, so the first `make` took the output as current and a changed include went unnoticed. The compile rule now touches a stamp (`NAME.d.made`), and `make` compiles again whenever something else wrote the output last (the generating run, `Make.sh`, a command typed by hand).

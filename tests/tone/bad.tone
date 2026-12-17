@@ -1,0 +1,4 @@
+instrument lead wave=pulse25
+song x
+1: @lead o4 c z
+end

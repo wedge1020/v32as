@@ -35,7 +35,7 @@ SRC      = src
 INC      = inc
 BUILD    = build
 override CFLAGS += -I$(INC) -I$(BUILD)
-OBJ      = $(addprefix $(BUILD)/,parser.tab.o lexer.o asm.o tables.o heapstat.o pp.o ppexpr.o buildscript.o main.o)
+OBJ      = $(addprefix $(BUILD)/,parser.tab.o lexer.o asm.o tables.o heapstat.o pp.o ppexpr.o buildscript.o v32synth.o main.o)
 
 READLINE ?= auto
 ifeq ($(READLINE),auto)
@@ -98,6 +98,7 @@ test: all
 	@sh tests/run_tests.sh bin/$(PROJ) bin/v32asld
 	@sh tests/exe_relative.sh bin/$(PROJ)
 	@sh tests/rom_tests.sh bin/$(PROJ)
+	@sh tests/tone_tests.sh bin/$(PROJ)
 
 # Where install puts things.  Without PREFIX the tools go to ~/bin and the man pages to ~/man
 # (what man-db finds for a ~/bin in PATH); with PREFIX=/usr/local (or /usr, /opt/v32as ...) the

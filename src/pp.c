@@ -34,6 +34,7 @@
 
 #include "v32as.h"
 #include "portable.h"
+#include "v32synth.h"
 #include "ppexpr.h"
 
 #define  MAX_INCLUDE_DEPTH   20             // same limit as the stock assembler
@@ -5265,6 +5266,42 @@ static void  rom_set_text (pp_t *p, frame_t *f, size_t dstart, char **slot, char
     *slot = value;
 }
 
+// a texture (sound 0) or sound (sound 1) for the ROM definition: its number in its list (the same file named
+// again keeps its number). Takes the hint.
+static size_t  rom_add_res (pp_t *p, frame_t *f, size_t dstart, int sound, char *hint)
+{
+    size_t  r;
+
+    for (r = 0; r < p -> nrom_res[sound] && strcmp (p -> rom_res[sound][r].hint, hint) != 0; r++)
+    {
+    }
+
+    if (r == p -> nrom_res[sound])                       // the first time this file is named
+    {
+        if (r == p -> caprom_res[sound])
+        {
+            p -> caprom_res[sound] = r ? r * 2 : 8;
+            p -> rom_res[sound]    = xrealloc (p -> rom_res[sound], p -> caprom_res[sound] * sizeof (romres_t));
+        }
+
+        p -> rom_res[sound][r].hint  = hint;
+        p -> rom_res[sound][r].found = rom_find (p, f, hint);
+        p -> nrom_res[sound]++;
+
+        if (p -> rom_res[sound][r].found == NULL)
+        {
+            pp_warning_at (p, f -> line, (int) dstart + 1, "cannot find the %s file \"%s\" (next to %s or in the -I directories)",
+                           sound ? "sound" : "texture", hint, f -> name);
+        }
+    }
+    else
+    {
+        free (hint);
+    }
+
+    return (r);
+}
+
 static void  do_rom_directive (pp_t *p, frame_t *f, const char *name, const char *s, size_t n, size_t j, size_t dstart)
 {
     if (dir_is (p, name, "title"))
@@ -5377,32 +5414,7 @@ static void  do_rom_directive (pp_t *p, frame_t *f, const char *name, const char
             return;
         }
 
-        for (r = 0; r < p -> nrom_res[sound] && strcmp (p -> rom_res[sound][r].hint, hint) != 0; r++)
-        {
-        }
-
-        if (r == p -> nrom_res[sound])                       // the first time this file is named
-        {
-            if (r == p -> caprom_res[sound])
-            {
-                p -> caprom_res[sound] = r ? r * 2 : 8;
-                p -> rom_res[sound]    = xrealloc (p -> rom_res[sound], p -> caprom_res[sound] * sizeof (romres_t));
-            }
-
-            p -> rom_res[sound][r].hint  = hint;
-            p -> rom_res[sound][r].found = rom_find (p, f, hint);
-            p -> nrom_res[sound]++;
-
-            if (p -> rom_res[sound][r].found == NULL)
-            {
-                pp_warning_at (p, f -> line, (int) dstart + 1, "cannot find the %s file \"%s\" (next to %s or in the -I directories)",
-                               sound ? "sound" : "texture", hint, f -> name);
-            }
-        }
-        else
-        {
-            free (hint);
-        }
+        r = rom_add_res (p, f, dstart, sound, hint);
 
         if (id != NULL)
         {
@@ -5414,6 +5426,152 @@ static void  do_rom_directive (pp_t *p, frame_t *f, const char *name, const char
 
         free (id);
     }
+}
+
+////////////////////////////////////////////////////////////////////////////////////////
+//
+// %tone NAME "file.tone": a V32SYNTH tone bank (the format is V32SYNTH.md, shipped with v32lua)
+//
+// One looped wavetable sound per waveform the file uses is written next to it (v32synth_WAVE.wav) and
+// added to the sounds of the ROM definition as %sound would; the player (lib/v32synth.inc) is included
+// the first time; then the bank: `v32synth_bank_NAME:` and a label NAME_member at each instrument, song
+// and sfx, in `integer` lines. It is data, so it goes where data goes (after the code).
+//
+static void  do_tone_directive (pp_t *p, frame_t *f, const char *s, size_t n, size_t j, size_t dstart)
+{
+    char       *id;
+    char       *hint;
+    char       *found;
+    char        err[512];
+    V32SDoc    *doc;
+    int         wave_sound[V32S_WAVES];
+    unsigned    used;
+    int         w;
+    size_t      hdir, fdir;
+    const char *sl;
+    char       *bank;
+    char       *text;
+    char       *fname;
+    size_t      len;
+
+    {
+        size_t  b = skip_ws (s, n, j);
+
+        if (b < n && s[b] == '"')
+        {
+            pp_error (p, (int) b + 1, "expected the bank's name before the file (%%tone NAME \"file.tone\")");
+            return;
+        }
+    }
+
+    id = expect_ident (p, s, n, &j, "expected the bank's name (%tone NAME \"file.tone\")");
+
+    if (id == NULL)
+    {
+        return;
+    }
+
+    hint = expect_string (p, s, n, &j, "the file name is missing (expected %tone NAME \"file.tone\")");
+
+    if (hint == NULL || !expect_eol (p, s, n, j))
+    {
+        free (id);
+        free (hint);
+        return;
+    }
+
+    if (!v32s_valid_name (id))
+    {
+        pp_error (p, (int) dstart + 1, "'%s' cannot name a tone bank (letters, digits and _, not a digit first)", id);
+        free (id);
+        free (hint);
+        return;
+    }
+
+    found = rom_find (p, f, hint);
+
+    if (found == NULL)
+    {
+        pp_error (p, (int) dstart + 1, "cannot find the tone file \"%s\" (next to %s or in the -I directories)", hint, f -> name);
+        free (id);
+        free (hint);
+        return;
+    }
+
+    doc = v32s_load (found, err, sizeof (err));
+
+    if (doc == NULL)
+    {
+        pp_error (p, (int) dstart + 1, "%s", err);
+        free (id);
+        free (hint);
+        free (found);
+        return;
+    }
+
+    dep_add (p, found);
+
+    sl   = strrchr (hint, '/');
+    hdir = sl ? (size_t) (sl - hint) + 1 : 0;
+    sl   = strrchr (found, '/');
+    fdir = sl ? (size_t) (sl - found) + 1 : 0;
+    used = v32s_waves_used (doc);
+
+    for (w = 0; w < V32S_WAVES; w++)
+    {
+        const char  *wn = v32s_wave_name (w);
+        size_t       wl = strlen (wn) + sizeof ("v32synth_.wav");
+        char        *path;
+        char        *rh;
+
+        wave_sound[w] = -1;
+
+        if (!(used & (1u << w)))
+        {
+            continue;
+        }
+
+        path = xrealloc (NULL, fdir + wl);
+        memcpy (path, found, fdir);
+        snprintf (path + fdir, wl, "v32synth_%s.wav", wn);
+
+        if (!v32s_write_wave_wav (w, path))
+        {
+            pp_error (p, (int) dstart + 1, "cannot write the wave file \"%s\"", path);
+        }
+
+        free (path);
+        rh = xrealloc (NULL, hdir + wl);
+        memcpy (rh, hint, hdir);
+        snprintf (rh + hdir, wl, "v32synth_%s.wav", wn);
+        wave_sound[w] = (int) rom_add_res (p, f, dstart, 1, rh);
+    }
+
+    bank = v32s_asm_bank (doc, id, wave_sound);
+    v32s_free (doc);
+
+    if (bank == NULL)
+    {
+        pp_error (p, (int) dstart + 1, "the tone file \"%s\" does not fit a bank", hint);
+        free (id);
+        free (hint);
+        free (found);
+        return;
+    }
+
+    len  = strlen (bank) + 64;
+    text = xrealloc (NULL, len);
+    snprintf (text, len, "%%include <v32synth.inc>\n%s", bank);
+    len   = strlen (text);
+    fname = xrealloc (NULL, strlen (found) + 16);
+    sprintf (fname, "%s (%%tone)", found);
+    process_text (p, fname, text, len);
+    free (fname);
+    free (text);
+    free (bank);
+    free (id);
+    free (hint);
+    free (found);
 }
 
 static void  directive (pp_t *p, frame_t *f, const char *s, size_t n, size_t dstart)
@@ -5821,6 +5979,10 @@ static void  directive (pp_t *p, frame_t *f, const char *s, size_t n, size_t dst
                                 || dir_is (p, name, "texture") || dir_is (p, name, "sound")))
     {
         do_rom_directive (p, f, name, s, n, j, dstart);
+    }
+    else if (!p -> standard && dir_is (p, name, "tone"))
+    {
+        do_tone_directive (p, f, s, n, j, dstart);
     }
     else if (!p -> standard && dir_is (p, name, "push"))
     {

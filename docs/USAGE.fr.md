@@ -556,6 +556,28 @@ MEDIACONV=/opt/v32/MEDIAtoVIRCON ./Make.sh
 
 ---
 
+### Musique : `%tone` (V32SYNTH)
+
+```
+_main:
+    mov  R0, _tunes_theme
+    call _synth_play
+_frame:
+    call _synth_update          ; une fois par image
+    wait
+    jmp  _frame
+
+%tone tunes "chiptune.tone"     ; après le code : le lecteur et la banque vont ici
+```
+
+`%tone NAME "file.tone"` lit un fichier de sons V32SYNTH (instruments, morceaux et effets en texte, le même format que
+lisent v32lua, v32cc, v32c++ et V32BASIC), écrit à côté une onde en boucle par forme d'onde utilisée
+(`v32synth_square.wav` ...) et les ajoute aux sons de la cartouche comme `%sound`, inclut le lecteur une fois et place la
+banque avec une étiquette par nom : `_tunes_theme`, `_tunes_coin`, `_tunes_lead`. Les appels sont `_synth_update`,
+`_synth_play`, `_synth_sfx`, `_synth_stop`, `_synth_playing`, `_synth_note` et `_synth_volume`, avec leurs arguments dans
+R0 à R4 ; le lecteur utilise les canaux 4 à 15 du SPU et 243 mots de RAM à `V32SYNTH_RAM` (0x3F0000 sauf définition
+préalable). Tout, avec le format : `docs/SYNTH.md` (en anglais).
+
 ## 10. Assemblage et édition de liens séparés : `-C` et `v32asld`
 
 Assemblez chaque fichier en un objet relogeable, puis liez :

@@ -1,4 +1,4 @@
-.TH V32AS-LANGUAGE 7 "2026-12-07" "v32as 20261207-release" "Vircon32 assembler manual"
+.TH V32AS-LANGUAGE 7 "2026-12-17" "v32as 20261217-dev" "Vircon32 assembler manual"
 .SH NAME
 v32as\-language \- summary of the assembly language and preprocessor accepted by v32as
 .SH DESCRIPTION
@@ -349,6 +349,40 @@ The title is cut to 63 characters; the last
 and
 .B %version
 win.
+.TP
+.B "%tone NAME \(dqfile.tone\(dq"
+A V32SYNTH tone bank (instruments, songs and sound effects in text; the format v32lua,
+v32cc, v32c++ and V32BASIC read too).
+The file is looked for like a
+.B %sound
+file.
+One looped wave per waveform the file uses is written next to it
+.RI ( v32synth_ wave .wav )
+and added to the sounds as
+.B %sound
+would; the player
+.RI ( lib/v32synth.inc )
+is included the first time; then the bank is placed: the label
+.BI _v32synth_bank_ NAME
+and a label
+.BI _ NAME _ member
+for each instrument, song and sound effect of the file, in
+.B integer
+lines.
+It is code and data, so it goes after the program's last instruction.
+The calls are
+.BR _synth_update " (once a frame), " _synth_play ", " _synth_sfx ", " _synth_stop ,
+.BR _synth_playing " (R0 = a cue; " _synth_stop " and " _synth_playing
+also take 0 for the music voices),
+.B _synth_note
+(R0 voice 1..12, R1 instrument, R2 note, R3 frames, R4 volume 0..15) and
+.B _synth_volume
+(R0 = 0..15); every register but R0 is kept.
+The player uses SPU channels 4 to 15 and 243 words of RAM at
+.B V32SYNTH_RAM
+(0x3F0000 unless the program defines it before the first
+.BR %tone ).
+See docs/SYNTH.md.
 .PP
 Limits: 64 levels of macro expansion, about 4 million replayed lines per run, 20
 levels of

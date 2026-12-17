@@ -145,7 +145,7 @@ static void  usage (FILE *fp)
            "\n", fp);
     fputs ("Cartridge files:\n"
            "      --rom-xml=FILE   also write packrom's ROM definition from the source's\n"
-           "                       %title, %version, %texture and %sound\n"
+           "                       %title, %version, %texture, %sound and %tone\n"
            "      --rom-xml-opt=FILE  the same for the optimized (v32opt) build\n"
            "      --title-opt=TEXT  the title of the optimized definition (default: the\n"
            "                       title and \" [optimized]\")\n"
@@ -2128,7 +2128,7 @@ int  main (int  argc, char **argv)
     if (rc == 0 && opt.object && !opt.no_warn
         && (pp_rom_title (pp) || pp_rom_version (pp) || pp_rom_resources (pp, 0) || pp_rom_resources (pp, 1)))
     {
-        fprintf (stderr, "v32as: warning: %%title, %%version, %%texture and %%sound are not stored in an object (-C); "
+        fprintf (stderr, "v32as: warning: %%title, %%version, %%texture and %%sound (and the waves of %%tone) are not stored in an object (-C); "
                          "they take effect where the program is assembled to a VBIN\n");
     }
 
