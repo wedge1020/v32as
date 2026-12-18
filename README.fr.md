@@ -63,6 +63,7 @@ qu'ajouts. De façon générale :
   * [`--standard`](#--standard--exactement-lassembleur-officiel)
   * [Préprocesseur](#préprocesseur)
   * [Définition de la cartouche et scripts de construction](#définition-de-la-cartouche-et-scripts-de-construction)
+  * [Musique : `%tone`](#musique--tone-v32synth)
   * [Registres internes](#registres-internes-extension)
   * [Vérification](#vérification)
   * [Licence](#licence)
@@ -73,8 +74,8 @@ Les pages de manuel sont dans `man/` : `v32as(1)`, `v32asld(1)`,
 
 Autres documents : **[`docs/USAGE.fr.md`](docs/USAGE.fr.md) (un guide orienté
 tâches : commencez par là)**, `docs/PREPROCESSOR.md` (notes de conception du
-préprocesseur), `docs/OBJECT.md` (formats d'objet et d'archive), `CHANGES.md`
-(ce qui a changé à quelle étape). Note : ces autres documents sont en anglais.
+préprocesseur), `docs/OBJECT.md` (formats d'objet et d'archive), `docs/SYNTH.md`
+(`%tone` et le lecteur V32SYNTH), `CHANGES.md` (ce qui a changé à quelle étape). Note : ces autres documents sont en anglais.
 
 ## Démarrage rapide
 
@@ -754,7 +755,7 @@ avertissement).
 - **`%title`, `%version`, `%texture`, `%sound`** : la définition de ROM, pour
   `--rom-xml` et `--build-scripts` ; voir [Définition de la cartouche et
   scripts de construction](#définition-de-la-cartouche-et-scripts-de-construction).
-- **`%tone NAME "file.tone"`** : une banque de sons V32SYNTH et son lecteur ; voir `docs/SYNTH.md` (en anglais).
+- **`%tone NAME "file.tone"`** : une banque de sons V32SYNTH et son lecteur ; voir [Musique : `%tone`](#musique--tone-v32synth).
 - **`%idefine`, `%xdefine`, `%ixdefine`** : un define insensible à la casse ;
   un define dont la valeur est développée tout de suite plutôt que là où il
   est utilisé ; les deux.
@@ -997,6 +998,26 @@ make
 make NO_OPT=1
 MEDIACONV=/opt/v32/MEDIAtoVIRCON ./Make.sh
 ```
+
+## Musique : `%tone` (V32SYNTH)
+
+`%tone NAME "file.tone"` (une extension) apporte une banque de sons V32SYNTH : instruments, morceaux et effets sonores
+écrits en texte, le même format que lisent v32lua, v32cc, v32c++ et V32BASIC. Elle écrit à côté une onde en boucle par
+forme d'onde utilisée par le fichier et les ajoute aux sons de la cartouche (comme le ferait `%sound`, donc `--rom-xml`
+et les scripts de construction s'en chargent), inclut le lecteur (`lib/v32synth.inc`) une fois et place la banque avec
+une étiquette par nom (`_NAME_theme`, `_NAME_lead`). Placez-la après le code, là où vont les données.
+
+```
+    mov  R0, _tunes_theme
+    call _synth_play            ; R0 = un morceau ; _synth_sfx, _synth_stop, _synth_playing prennent aussi un repère dans R0
+    ...
+    call _synth_update          ; une fois par image, avant wait
+%tone tunes "chiptune.tone"
+```
+
+Le lecteur utilise les canaux 4 à 15 du SPU et 243 mots de RAM à `V32SYNTH_RAM` (0x3F0000 sauf si le programme le
+définit d'abord), conserve tous les registres sauf R0 et sonne exactement comme le lecteur C de v32cc, échantillon par
+échantillon. Voir [`docs/SYNTH.md`](docs/SYNTH.md) (en anglais).
 
 ## Registres internes (extension)
 

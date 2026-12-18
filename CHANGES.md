@@ -5,6 +5,15 @@ listed here is described in `README.md`; this file records what each round (a se
 projects that use the assembler) added or fixed. Before round 9 the assembler had the features described in the
 README's "History and compatibility" section and the preprocessor phases 1 to 3 of `docs/PREPROCESSOR.md`.
 
+## 20261218-dev: `%tone` in the Spanish and French documents
+
+- **README.es.md / README.fr.md**: the "Music: `%tone`" section ("Música: %tone" / "Musique : %tone") that
+  the English README has had since 20261217-dev, its line in the table of contents, `docs/SYNTH.md` in the list of other
+  documents, and the preprocessor list's `%tone` line now points at the section, as in English.
+- **docs/USAGE.es.md / docs/USAGE.fr.md**: section 9's title names `%tone`, and its `%tone` part has the sentence on what
+  a song costs, as in English. `docs/SYNTH.md` stays in English, like the other documents under `docs/` except USAGE.
+- No change to the assembler, the linker or the player apart from the version string.
+
 ## 20261217-dev: `%tone`, the V32SYNTH tone synth
 
 - **`%tone NAME "file.tone"`** (an extension) brings in a V32SYNTH tone bank: instruments, songs and sound effects in

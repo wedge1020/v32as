@@ -438,7 +438,7 @@ qu'un chargeur puisse reloger un module.
 
 ---
 
-## 9. Construire une ROM : `%title`, `%texture`, `%sound`
+## 9. Construire une ROM : `%title`, `%texture`, `%sound`, `%tone`
 
 Une cartouche est le programme plus les textures et les sons qu'il utilise,
 empaquetés par `packrom` à partir d'une définition XML. `v32as` peut tirer les
@@ -576,7 +576,8 @@ lisent v32lua, v32cc, v32c++ et V32BASIC), écrit à côté une onde en boucle p
 banque avec une étiquette par nom : `_tunes_theme`, `_tunes_coin`, `_tunes_lead`. Les appels sont `_synth_update`,
 `_synth_play`, `_synth_sfx`, `_synth_stop`, `_synth_playing`, `_synth_note` et `_synth_volume`, avec leurs arguments dans
 R0 à R4 ; le lecteur utilise les canaux 4 à 15 du SPU et 243 mots de RAM à `V32SYNTH_RAM` (0x3F0000 sauf définition
-préalable). Tout, avec le format : `docs/SYNTH.md` (en anglais).
+préalable). Un morceau coûte 2 mots par note au lieu de secondes d'audio à 44,1 kHz. Tout, avec le format :
+`docs/SYNTH.md` (en anglais).
 
 ## 10. Assemblage et édition de liens séparés : `-C` et `v32asld`
 
