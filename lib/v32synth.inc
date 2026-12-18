@@ -37,6 +37,10 @@
 %assign V32SYNTH_QUIET   V32SYNTH_RAM + 240      ; 15 - master volume (0 at the start)
 %assign V32SYNTH_SFXNEXT V32SYNTH_RAM + 241      ; next sfx voice, 0..3
 %assign V32SYNTH_MASTERF V32SYNTH_RAM + 242      ; master volume as a float, this frame
+%assign V32SYNTH_QUIETM  V32SYNTH_RAM + 243      ; 15 - music volume (0 at the start)
+%assign V32SYNTH_QUIETS  V32SYNTH_RAM + 244      ; 15 - sfx volume
+%assign V32SYNTH_MUSICF  V32SYNTH_RAM + 245      ; those two as floats, this frame: keep them
+%assign V32SYNTH_SFXF    V32SYNTH_RAM + 246      ; together, music first
 
 ; Voice words: 0 next event (0: no track)  1 track end  2 loop point (0: none)  3 frames to the
 ; next event  4 frames to the release (0: none)  5 instrument record  6 note  7 event volume (f)
@@ -65,6 +69,18 @@ _synth_update:
     cif   R0
     fdiv  R0, 15.0                      ; (15 - quiet) / 15: a division, as in every player
     mov   [V32SYNTH_MASTERF], R0
+    mov   R0, 15
+    mov   R1, [V32SYNTH_QUIETM]
+    isub  R0, R1
+    cif   R0
+    fdiv  R0, 15.0
+    mov   [V32SYNTH_MUSICF], R0         ; music voices
+    mov   R0, 15
+    mov   R1, [V32SYNTH_QUIETS]
+    isub  R0, R1
+    cif   R0
+    fdiv  R0, 15.0
+    mov   [V32SYNTH_SFXF], R0           ; sfx voices
     mov   R1, V32SYNTH_SLOTS
     mov   R2, 4
 _v32synth_update_voice:
@@ -377,6 +393,11 @@ _v32synth_voice_speed:
     fmul  R8, R9
     mov   R9, [V32SYNTH_MASTERF]
     fmul  R8, R9
+    mov   R9, R2                        ; channel 4..11 music, 12..15 sfx
+    ige   R9, 12
+    iadd  R9, V32SYNTH_MUSICF
+    mov   R9, [R9]
+    fmul  R8, R9
     out   SPU_SelectedChannel, R2
     out   SPU_ChannelSpeed, R7
     out   SPU_ChannelVolume, R8
@@ -642,24 +663,38 @@ _v32synth_note_done:
     ret
 
 ;-------------------------------------------------------------------------------------------------
-; _synth_volume: R0 = master volume 0..15
+; _synth_volume, _synth_volume_music, _synth_volume_sfx: R0 = 0..15
 ;-------------------------------------------------------------------------------------------------
 _synth_volume:
     push  R0
     push  R1
-    mov   R1, R0
-    ilt   R1, 0
-    jf    R1, _v32synth_volume_low
-    mov   R0, 0
-_v32synth_volume_low:
-    mov   R1, R0
-    igt   R1, 15
-    jf    R1, _v32synth_volume_set
-    mov   R0, 15
-_v32synth_volume_set:
+    imax  R0, 0
+    imin  R0, 15
     mov   R1, 15
     isub  R1, R0
     mov   [V32SYNTH_QUIET], R1
+    pop   R1
+    pop   R0
+    ret
+_synth_volume_music:
+    push  R0
+    push  R1
+    imax  R0, 0
+    imin  R0, 15
+    mov   R1, 15
+    isub  R1, R0
+    mov   [V32SYNTH_QUIETM], R1
+    pop   R1
+    pop   R0
+    ret
+_synth_volume_sfx:
+    push  R0
+    push  R1
+    imax  R0, 0
+    imin  R0, 15
+    mov   R1, 15
+    isub  R1, R0
+    mov   [V32SYNTH_QUIETS], R1
     pop   R1
     pop   R0
     ret
@@ -683,6 +718,8 @@ _v32synth_init_voice:
     jt    R3, _v32synth_init_voice
     mov   R3, 0
     mov   [V32SYNTH_QUIET], R3
+    mov   [V32SYNTH_QUIETM], R3
+    mov   [V32SYNTH_QUIETS], R3
     mov   [V32SYNTH_SFXNEXT], R3
     pop   R8
     pop   R3
