@@ -32,6 +32,11 @@ sed -n '/^_t_bass:/{n;p;}' pp.asm | grep -q 'integer 1,' && ok || bad "the bass'
 printf '%%define V32SYNTH_RAM 0x200000\n_main: hlt\n%%tone t "test.tone"\n' > ram.asm
 "$BIN" -E -P ram.asm 2>/dev/null | grep -q '0x200000\|2097152' && ok || bad "V32SYNTH_RAM moves the player's RAM"
 
+# --- a bracket ends an instrument's name: "@maj]2 c" is not the instrument "@majc"
+printf 'instrument maj wave=sine\nsong a\n1: [c @maj]2 d @maj[e]2\nend\n' > br.tone
+printf '_main: hlt\n%%tone t "br.tone"\n' > br.asm
+"$BIN" br.asm -o br.vbin 2>"$T/err" && ok || { bad "an instrument name before a bracket"; cat "$T/err"; }
+
 # --- diagnostics
 printf '_main: hlt\n%%tone t "nothere.tone"\n' > d.asm
 "$BIN" d.asm -o d.vbin 2>"$T/err" && bad "a missing tone file assembles" || { grep -q 'cannot find the tone file "nothere.tone"' "$T/err" && ok || bad "message for a missing tone file"; }
