@@ -116,14 +116,15 @@ installés (README, `docs/USAGE.md`) et des pages de manuel `v32as(1)` et
 `v32asld(1)`, par exemple `sudo make sysinstall DEST_LANG=es` ; les autres
 pages de manuel (sections 3 et 7) et les documents de conception
 (`docs/OBJECT.md`, `docs/PREPROCESSOR.md`) n'existent qu'en anglais. La
-version est la ligne `VERSION` de `inc/v32as.h` ; `make version
-VERSION=20261126-dev` (`V=` fonctionne aussi) la réécrit, ainsi que
-`src/ld.c` et la ligne `.TH` de chaque page de manuel. `make debug` construit
-avec `-g -O0`. Une construction CMake existe aussi (`cmake -S . -B
-build-cmake` ; voir l'en-tête de `CMakeLists.txt` pour `install`, `ctest` et
-`cpack`). GNU readline est utilisé pour le mode interactif quand ses fichiers
-de développement sont trouvés (`make READLINE=0` pour s'en passer). `make
-clean` supprime les produits de construction.
+version est la ligne `VERSION` de `inc/v32as.h` ;
+`make version VERSION=20261126-dev` (`V=` fonctionne aussi) la réécrit,
+ainsi que `src/ld.c` et la ligne `.TH` de chaque page de manuel.
+`make debug` construit avec `-g -O0`. Une construction CMake existe aussi
+(`cmake -S . -B build-cmake` ; voir l'en-tête de `CMakeLists.txt` pour
+`install`, `ctest` et `cpack`). GNU readline est utilisé pour le mode
+interactif quand ses fichiers de développement sont trouvés
+(`make READLINE=0` pour s'en passer). `make clean` supprime les produits de
+construction.
 
 Organisation : `src/` les sources (flex, bison, C), `inc/` les en-têtes,
 `lib/` les bibliothèques de macros pour `%include`, `man/` les pages de
@@ -593,8 +594,8 @@ chaque objet et n'est pas déplacé par l'édition de liens.
 - `--v32x --data N [--entry SYMBOL|OFFSET]` écrit un exécutable V32X (en-tête +
   image liée à 0x100000 ; `-O` change la base ; `-b`/`-c` et `-g vbin|v32` sont
   refusés).
-- `-R, --relocatable` est une édition de liens partielle : `v32asld -R -o
-  ab.v32ob a.v32ob b.v32ob` (pas `-r`, qui est la liste de relocalisations)
+- `-R, --relocatable` est une édition de liens partielle :
+  `v32asld -R -o ab.v32ob a.v32ob b.v32ob` (pas `-r`, qui est la liste de relocalisations)
   joint des objets en un seul objet. Les globales restent globales, un
   `extern` qu'une autre entrée définit devient une référence à celle-ci, les
   autres restent `extern` ; relocalisations, datasyms et enregistrements de
@@ -824,8 +825,8 @@ avertissement).
 `lib/v32as.inc` fournit des macros prêtes à l'emploi : `INC DEC ZERO NEG CLAMP
 SWAP PUSHALL POPALL WAIT_FRAMES` (toutes vérifient que leurs opérandes sont
 des registres) et `lib/control.inc` fournit `IF` / `ELSE` / `ENDIF` et `WHILE`
-/ `ENDWHILE` ; utilisez-les avec `%include <v32as.inc>` et `%include
-<control.inc>` (pages de manuel `v32as-inc(3)` et `v32as-control(3)`). Un
+/ `ENDWHILE` ; utilisez-les avec `%include <v32as.inc>` et
+`%include <control.inc>` (pages de manuel `v32as-inc(3)` et `v32as-control(3)`). Un
 v32as installé ou décompressé les trouve de lui-même ; depuis l'arborescence
 des sources, ajoutez `-I lib`.
 
@@ -909,8 +910,8 @@ nommé tel quel, par son chemin depuis le XML. Sans `%title`, le titre est le
 nom de la sortie, sans `%version` c'est `1.0`. Le texte est échappé (`&amp;`
 et ainsi de suite).
 
-**`--build-scripts`** écrit `Make.sh` et `Make.bat`, qui reconstruisent la
-cartouche à partir des sources, à commencer par l'optimiseur :
+**`--build-scripts`** écrit `Make.sh` et `Make.bat` (et, avec `make`, un
+`Makefile`), qui reconstruisent la cartouche à partir des sources, à commencer par l'optimiseur :
 
 1. **Optimiser** : `v32as -E -P --keep-locals` écrit la source préprocessée (`FILEPre.asm`),
    puis `v32opt -O3 FILEPre.asm -o FILEOpt.asm` ; seulement quand `v32opt` est
@@ -929,10 +930,12 @@ cartouche à partir des sources, à commencer par l'optimiseur :
    plus `--rom-xml` / `--rom-xml-opt`, de sorte que les définitions suivent les
    lignes `%title` et `%texture` à chaque construction ; puis la même chose
    pour `FILEOpt.asm`.
-3. **Convertir** : `png2vircon IN.png -o OUT.vtex` et `wav2vircon IN.wav -o
-   OUT.vsnd` pour chaque ressource qui en a besoin.
-4. **Empaqueter** : `packrom NAME.xml -o bin/NAME.v32`, et `packrom
-   NAMEOpt.xml -o bin/NAMEOpt.v32`.
+3. **Convertir** : `png2vircon IN.png -o OUT.vtex` et
+   `wav2vircon IN.wav -o OUT.vsnd` pour chaque ressource qui en a besoin ;
+   `MEDIAtoVIRCON` pour les autres formats multimédia (voir
+   [plus bas](#makefile-autres-formats-multimédia-et-messages)).
+4. **Empaqueter** : `packrom NAME.xml -o bin/NAME.v32`, et
+   `packrom NAMEOpt.xml -o bin/NAMEOpt.v32`.
 
 La cartouche optimisée est un bonus : si `v32opt` échoue, ou si sa sortie ne
 s'assemble pas, le script le dit et construit quand même `bin/NAME.v32`. Avec
@@ -966,7 +969,7 @@ avez écrit n'est jamais remplacé :
   `Make.bat` ce sont les deux premiers points qui le protègent.)
 
 Les tests sont dans `tests/rom_tests.sh` (`make test`), avec des doublures pour
-`packrom`, `png2vircon`, `wav2vircon` et `v32opt` ; `Make.bat` a été vérifié
+`packrom`, `png2vircon`, `wav2vircon`, `MEDIAtoVIRCON` et `v32opt` ; `Make.bat` a été vérifié
 par lecture, pas en l'exécutant sous Windows.
 
 ### Makefile, autres formats multimédia et messages

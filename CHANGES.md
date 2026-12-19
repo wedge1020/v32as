@@ -9,6 +9,12 @@ README's "History and compatibility" section and the preprocessor phases 1 to 3 
 
 - **V32SYNTH**: `wave=epiano`, `organ`, `strings`, `reed`, `flute`, `brass`, `marimba` and `choir`, mellower than `saw` and the pulses. They follow the old waves in the list, so every existing `.tone` file gives the same data. The same `v32synth.c` and `v32synth.h` as in v32lua 20261219-dev. Documented in `docs/SYNTH.md`.
 
+- **Docs: Spanish and French in line with the English.** README.es.md / README.fr.md: `--build-scripts` also writes a
+  `Makefile`; the French "Convert" step gains the `MEDIAtoVIRCON` clause for other media formats (the Spanish one now
+  links to its section); `MEDIAtoVIRCON` in the list of test stand-ins; inline code split across lines is joined again
+  (also in docs/USAGE.es.md / .fr.md, no text change). man/fr/man1/v32as.1, v32asld.1: five `.B word .` lines become
+  `.BR word .`.
+
 ## 20261218-dev: `%tone` in the Spanish and French documents
 
 - **Fix in the V32SYNTH core (`src/v32synth.c`)**: a bracket ends an instrument's name. `[c @maj]2 d` and `@maj[c]2` were

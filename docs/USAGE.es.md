@@ -92,8 +92,8 @@ make install     # ~/bin, ~/share/v32as/lib, ~/man and ~/share/doc/v32as
 y `DOCDIR`, y `DEST_LANG=en|es|fr` (por omisión `en`) elige el idioma de los
 documentos instalados y de las páginas del manual `v32as(1)` y `v32asld(1)`. El directorio de instalación de las
 bibliotecas está compilado dentro de `v32as`, de modo que
-`%include <v32as.inc>` funciona dondequiera que lo instales. `make
-uninstall` lo desinstala de nuevo.
+`%include <v32as.inc>` funciona dondequiera que lo instales.
+`make uninstall` lo desinstala de nuevo.
 
 ---
 
@@ -622,8 +622,8 @@ colocan en el orden de la línea de comandos, de modo que la primera palabra
 del primer objeto es el punto de entrada (`--entry _name` pone un `jmp`
 delante cuando quieres otro). El resultado es idéntico a ensamblar los
 fuentes unidos en un solo archivo, y `-g` escribe el mismo `.debug`. La base
-es cosa del enlazador: `-b`, `-c` y `-O ADDR` van a `v32asld`, no a `v32as
--C`.
+es cosa del enlazador: `-b`, `-c` y `-O ADDR` van a `v32asld`, no a
+`v32as -C`.
 
 Un nombre sin resolver se informa una vez por símbolo:
 
@@ -632,8 +632,8 @@ v32asld: error: undefined reference to `_helper' (first used in a.v32ob)
 ```
 
 Más: `v32asld -A libb.a b.v32ob` crea un archivo de biblioteca (luego nómbralo
-entre las entradas, o usa `-L DIR -l b`); `v32asld -R -o ab.v32ob a.v32ob
-b.v32ob` une objetos en un solo objeto. Ambas cosas están en `v32asld(1)`;
+entre las entradas, o usa `-L DIR -l b`);
+`v32asld -R -o ab.v32ob a.v32ob b.v32ob` une objetos en un solo objeto. Ambas cosas están en `v32asld(1)`;
 el formato de objeto está en `docs/OBJECT.md`.
 
 ---

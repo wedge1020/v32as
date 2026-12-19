@@ -736,8 +736,8 @@ archivo se nombra tal cual, por su ruta desde el XML. Sin `%title` el título
 es el nombre de la salida, sin `%version` es `1.0`. El texto se escapa
 (`&amp;` y demás).
 
-**`--build-scripts`** escribe `Make.sh` y `Make.bat`, que reconstruyen el
-cartucho a partir de los fuentes, desde el optimizador en adelante:
+**`--build-scripts`** escribe `Make.sh` y `Make.bat` (y, con `make`, un
+`Makefile`), que reconstruyen el cartucho a partir de los fuentes, desde el optimizador en adelante:
 
 1. **Optimizar**: `v32as -E -P --keep-locals` escribe el código fuente preprocesado (`FILEPre.asm`), y luego `v32opt -O3 FILEPre.asm -o FILEOpt.asm`; solo cuando `v32opt` está en el
    `PATH` (o `V32OPT` lo nombra) y `NO_OPT` no está definida. `V32OPT_FLAGS` sustituye a `-O3`. Antes se borra un `bin/NAMEOpt.v32` anterior, para que un gemelo omitido o fallido no deje uno viejo. El optimizador recibe el texto preprocesado porque no
@@ -748,7 +748,7 @@ cartucho a partir de los fuentes, desde el optimizador en adelante:
    locales al archivo: macros, `%if`, `%rep`, `%include` y los `%define` se siguen expandiendo (`v32opt` lee por sí mismo los números de `%define`, pero el texto expandido le es equivalente).
 2. **Ensamblar**: `v32as` de nuevo, con las opciones de la ejecución que escribió el script (`-b`/`-c`, `-D`, `-U`, `-I`, `-w`, `-W...`, `-g`, `--map`)
    más `--rom-xml` / `--rom-xml-opt`, de modo que las definiciones siguen a las líneas `%title` y `%texture` en cada compilación; luego lo mismo para `FILEOpt.asm`.
-3. **Convertir**: `png2vircon IN.png -o OUT.vtex` y `wav2vircon IN.wav -o OUT.vsnd` para cada recurso que lo necesite; `MEDIAtoVIRCON` para los demás formatos (véase más abajo).
+3. **Convertir**: `png2vircon IN.png -o OUT.vtex` y `wav2vircon IN.wav -o OUT.vsnd` para cada recurso que lo necesite; `MEDIAtoVIRCON` para los demás formatos (véase [más abajo](#makefile-otros-formatos-multimedia-y-mensajes)).
 4. **Empaquetar**: `packrom NAME.xml -o bin/NAME.v32`, y `packrom NAMEOpt.xml -o bin/NAMEOpt.v32`.
 
 El cartucho optimizado es un extra: si `v32opt` falla, o su salida no se
@@ -775,7 +775,7 @@ escribiste tú nunca se sustituye:
   los dos primeros puntos son lo que lo protege.)
 
 Las pruebas están en `tests/rom_tests.sh` (`make test`), con sustitutos para
-`packrom`, `png2vircon`, `wav2vircon` y `v32opt`; `Make.bat` se comprobó
+`packrom`, `png2vircon`, `wav2vircon`, `MEDIAtoVIRCON` y `v32opt`; `Make.bat` se comprobó
 leyéndolo, no ejecutándolo en Windows.
 
 ### Makefile, otros formatos multimedia y mensajes

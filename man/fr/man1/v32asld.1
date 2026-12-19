@@ -94,7 +94,7 @@ sont mutuellement exclusifs.
 Écrit aussi
 .IR SORTIE .debug
 comme le fait
-.B v32as \-g .
+.BR "v32as \-g" .
 .I MODE
 est
 .B program
@@ -127,7 +127,7 @@ est une étiquette ou
 est écrit sous la forme
 .BI @0x ADRESSE
 avec l'adresse finale de l'étiquette, dans le style du mode
-.B \-g .
+.BR \-g .
 Si les objets ont été faits à partir d'une source avec
 .B ;@lang X
 (le premier trouvé est utilisé), les deux fichiers commencent par la ligne de
@@ -190,7 +190,7 @@ C'est une erreur si aucun objet ne définit
 Écrit un exécutable V32X pour v32nix au lieu d'un VBIN : un en\-tête de 8 mots
 (0x58323356, version 1, 8, mots de texte, mots de données, décalage d'entrée,
 origine, 0) suivi de l'image, qui est la même que celle que produit
-.B v32as \-\-origin .
+.BR "v32as \-\-origin" .
 Nécessite
 .BR \-\-data .
 La base vaut par défaut 0x100000 (la base de la fenêtre de v32nix) et est

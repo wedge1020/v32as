@@ -245,8 +245,9 @@ v32as -i -c
 Les options qui ont un sens pour une session se combinent avec `-i` :
 `-b -c -O -T -n`, `-D -U -I`, `-w`, `-v` et `--standard`. Celles qui écrivent
 des fichiers ou exigent un programme complet ne le font pas, et sont une
-erreur (code 2) : `-o -E -B -C -g -r --symbols --map -MD --rom-xml
---build-scripts --v32x -s`, ainsi que tout fichier d'entrée.
+erreur (code 2) :
+`-o -E -B -C -g -r --symbols --map -MD --rom-xml --build-scripts --v32x -s`,
+ainsi que tout fichier d'entrée.
 
 ---
 
@@ -623,8 +624,8 @@ v32asld: error: undefined reference to `_helper' (first used in a.v32ob)
 ```
 
 Et aussi : `v32asld -A libb.a b.v32ob` fabrique une archive (nommez-la ensuite
-parmi les entrées, ou utilisez `-L DIR -l b`) ; `v32asld -R -o ab.v32ob
-a.v32ob b.v32ob` joint des objets en un seul objet. Les deux sont décrits
+parmi les entrées, ou utilisez `-L DIR -l b`) ;
+`v32asld -R -o ab.v32ob a.v32ob b.v32ob` joint des objets en un seul objet. Les deux sont décrits
 dans `v32asld(1)` ; le format d'objet est dans `docs/OBJECT.md`.
 
 ---
