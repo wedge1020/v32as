@@ -5,6 +5,10 @@ listed here is described in `README.md`; this file records what each round (a se
 projects that use the assembler) added or fixed. Before round 9 the assembler had the features described in the
 README's "History and compatibility" section and the preprocessor phases 1 to 3 of `docs/PREPROCESSOR.md`.
 
+## 20261219-dev: eight soft waves for `%tone`
+
+- **V32SYNTH**: `wave=epiano`, `organ`, `strings`, `reed`, `flute`, `brass`, `marimba` and `choir`, mellower than `saw` and the pulses. They follow the old waves in the list, so every existing `.tone` file gives the same data. The same `v32synth.c` and `v32synth.h` as in v32lua 20261219-dev. Documented in `docs/SYNTH.md`.
+
 ## 20261218-dev: `%tone` in the Spanish and French documents
 
 - **Fix in the V32SYNTH core (`src/v32synth.c`)**: a bracket ends an instrument's name. `[c @maj]2 d` and `@maj[c]2` were
