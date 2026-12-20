@@ -1,5 +1,5 @@
 '\" -*- coding: UTF-8 -*-
-.TH V32AS 1 "19 de diciembre de 2026" "v32as 20261219-dev" "Manual del ensamblador de Vircon32"
+.TH V32AS 1 "20 de diciembre de 2026" "v32as 20261220-dev" "Manual del ensamblador de Vircon32"
 .SH NOMBRE
 v32as \- ensamblador para la consola Vircon32
 .SH SINOPSIS
@@ -149,6 +149,41 @@ del código fuente, que es lo que escribe
 .TP
 .BI \-\-v32x\-data= N
 El número de palabras de datos registrado en la cabecera V32X.
+.TP
+.B \-\-hex
+Lee la entrada como código máquina escrito en palabras de 32 bits en hexadecimal, no como ensamblador, comprueba las palabras como instrucciones
+y escribe el VBIN (o las lista, con
+.BR \-T ).
+Un archivo cuyo nombre termina en
+.B .hex
+se lee así sin la opción.
+Las palabras son de hasta ocho dígitos hexadecimales (se admiten 0x y \fB_\fR), cualquier número por línea;
+.BR ; ", " # " y " //
+empiezan un comentario.
+Una instrucción cuyo bit de inmediato está activo va seguida de su palabra de inmediato;
+una etiqueta
+.RB ( instruction: ", " immediate: " o " data: )
+dice qué son las palabras que la siguen en la línea (una etiqueta sola en su línea vale hasta la siguiente), y las palabras que son datos necesitan una.
+Un inmediato en una instrucción que no admite ninguno, un inmediato que falta, un
+.B MOV
+cuyo modo y bit de inmediato no concuerdan, o una palabra que no es hexadecimal es un error y no se escribe nada;
+un campo que la instrucción no usa y que no es cero, o un puerto de E/S que la consola no tiene, es un aviso.
+El listado de
+.B \-T
+(con líneas
+.B OFFSET:
+cuando
+.BR \-b ", " \-c " u " \-O
+dan una base) se puede volver a leer, como el texto de
+.BR "od \-An \-tx4" " de un VBIN;"
+una línea
+.B OFFSET:
+que no está donde sus palabras es un error.
+No se puede combinar con
+.BR \-D ", " \-U ", " \-I ", " \-E ", " \-C ", " \-g ", " \-r ", " \-\-symbols ", " \-\-map ", " \-\-v32x ", " \-MD ", " \-s ,
+.BR \-\-rom\-xml ", " \-\-build\-scripts ", " \-\-pack
+ni con
+.BR \-\-standard .
 .TP
 .BR \-T ", " \-\-text
 Imprime un listado legible (las codificaciones de las instrucciones) en lugar
@@ -556,6 +591,25 @@ Escribe los scripts en
 .I DIR
 (que debe existir) en su lugar.
 .TP
+.BR \-\-pack [= \fIROM\fP]
+Tras el ensamblado, hace lo que hacen los scripts de construcción sin uno: escribe la definición de ROM
+.RI ( NAME .xml),
+comprueba que están todos los archivos de texturas y sonidos que nombra, los convierte
+.RB ( png2vircon ", " wav2vircon ", " MEDIAtoVIRCON ),
+y ejecuta
+.B packrom
+para hacer
+.BR bin/\fINAME\fP.v32 ,
+donde lo pone
+.BR Make.sh ,
+o
+.IR ROM .
+Si falta un archivo no se convierte ni se empaqueta nada: se listan los que faltan, el estado de salida es 2, y el VBIN y la definición se quedan.
+.BR PACKROM ", " PNG2VIRCON ", " WAV2VIRCON ", " MEDIACONV " y " FORCE_MEDIACONV
+funcionan como en los scripts.
+Solo se hace el cartucho normal (el gemelo optimizado es cosa de
+.BR \-\-build\-scripts ).
+.TP
 .BI \-\-title\-opt= TEXT
 Título del cartucho optimizado, en
 .IR NAME Opt.xml .
@@ -636,7 +690,7 @@ Se combina con
 y
 .BR \-\-standard ;
 una opción que escribe un archivo o que necesita un programa completo
-.RB ( "\-o \-E \-B \-C \-g \-r \-\-symbols \-\-map \-MD \-\-rom\-xml \-\-rom\-xml\-opt \-\-build\-scripts \-\-v32x \-s" )
+.RB ( "\-o \-E \-B \-C \-g \-r \-\-symbols \-\-map \-MD \-\-rom\-xml \-\-rom\-xml\-opt \-\-build\-scripts \-\-pack \-\-hex \-\-v32x \-s" )
 es un error de uso.
 La edición de línea y el historial están disponibles cuando v32as se compiló con GNU readline
 (o libedit de macOS).

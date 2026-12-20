@@ -5,6 +5,35 @@ listed here is described in `README.md`; this file records what each round (a se
 projects that use the assembler) added or fixed. Before round 9 the assembler had the features described in the
 README's "History and compatibility" section and the preprocessor phases 1 to 3 of `docs/PREPROCESSOR.md`.
 
+## 20261220-dev: `--hex` (machine code in hexadecimal) and `--pack`
+
+- **`--hex`**: `v32as --hex FILE.hex` reads 32-bit words written in hexadecimal, checks them as instructions and writes the VBIN
+  (`FILE.vbin`), so a program can be written straight in machine code without another tool. A file named `*.hex` is read this way
+  without the option; from STDIN give `--hex`. Words: up to eight hex digits, `0x` and `_` allowed, any number per line, `;` `#` `//`
+  comments. An instruction with its immediate bit set takes the next word as its immediate; the tags `instruction:`, `immediate:` and
+  `data:` (a tag alone on its line holds until the next) say what words are, and data words need one. Errors (nothing written): an
+  immediate bit on an instruction that takes none, a `MOV` whose mode and immediate bit disagree, an immediate missing or unasked for,
+  a word that is not hexadecimal, a VBIN header whose size is wrong, an `OFFSET:` line not where its words are; only the first ten are
+  shown. Warnings (`-w` silences): a field the instruction does not use that is not zero, an I/O port the console does not have.
+  `-T` / `-n` list the words as for source (`OFFSET:` lines with `-b`, `-c` or `-O`) with each instruction written out as a comment,
+  and that listing, or the `od -An -tx4` text of a VBIN (header included, its size checked), reads back. Not combined with the
+  options that need source (`-D -U -I -E -C -g -r --symbols --map --v32x -MD -s --rom-xml --build-scripts --pack`) or more than one input.
+  New: `src/hexin.c`, `inc/hexin.h` (the reader, the checker, the VBIN writer, the lister and a disassembler of the whole instruction set:
+  the 1,527 instructions of `tests/cases/isa_all.asm` written out and assembled again give the same bytes); `opcode_class` and
+  `port_name` in `src/tables.c`. Tests: `tests/hex_tests.sh` (run by `make test`).
+- **`--pack[=ROM]`**: after the assembly, what `Make.sh` does without a script: writes the definition (`NAME.xml`), checks that every
+  texture and sound file it names is there, converts them (`png2vircon`, `wav2vircon`, `MEDIAtoVIRCON`, chosen as in the scripts, with
+  `PACKROM`, `PNG2VIRCON`, `WAV2VIRCON`, `MEDIACONV` and `FORCE_MEDIACONV` naming other programs) and runs `packrom` to make
+  `bin/NAME.v32` where the scripts put it, or ROM. With a file missing nothing is converted or packed: the files are listed, the
+  status is 2, and the VBIN and the definition stay. It uses the scripts' own plan (`make_plan` in `src/buildscript.c`, now also
+  listing the `.vtex` / `.vsnd` files used as they are), so both agree on every name. The regular cartridge only: the optimized twin and
+  rebuilding only what changed stay with `--build-scripts`. Not in a `v32cc` build (no way to run a program there). The Windows branch
+  (`where`, quoted arguments) was written by reading, not run. Tests: `tests/rom_tests.sh`, with the stand-in tools.
+- The usage error for `--rom-xml` and `--build-scripts` now names `--pack` too. Release workflow: the Haiku build line was missing
+  `src/v32synth.c` (since 20261217-dev); it and `src/hexin.c` are in it now. `hexin.c` is in the Makefile and in CMakeLists.txt.
+- Documents: README (en, es, fr: usage, options, the "Machine code in hexadecimal" section, `--pack` in the cartridge section),
+  `docs/USAGE*.md` (a section each for `--hex` and `--pack`), `v32as(1)` (en, es, fr), `--help`.
+
 ## 20261219-dev: eight soft waves for `%tone`
 
 - **V32SYNTH**: `wave=epiano`, `organ`, `strings`, `reed`, `flute`, `brass`, `marimba` and `choir`, mellower than `saw` and the pulses. They follow the old waves in the list, so every existing `.tone` file gives the same data. The same `v32synth.c` and `v32synth.h` as in v32lua 20261219-dev. Documented in `docs/SYNTH.md`.

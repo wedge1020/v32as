@@ -231,5 +231,40 @@ if command -v make >/dev/null 2>&1; then
   make clean >/dev/null 2>&1; make NO_OPT=1 MEDIACONV=nosuchconv >"$T/run.log" 2>&1 && bad "make: a missing MEDIAtoVIRCON passed" || { grep -q 'ERROR: nosuchconv is needed to convert media other than PNG and WAV' "$T/run.log" && ok || bad "make: missing MEDIAtoVIRCON message"; }
 fi
 
+# --- --pack: the work of the script after the assembly, done by v32as
+fresh
+"$BIN" --pack game.asm 2>"$T/err" && [ -f bin/game.v32 ] && [ -f game.xml ] && ok || bad "--pack makes bin/game.v32 and the definition"
+grep -q 'v32as: packed bin/game.v32' "$T/err" && ok || bad "--pack says what it made"
+cmp -s game.xml "$HERE/rom/golden/game.xml" && ok || bad "--pack writes the same definition as --rom-xml"
+grep -q '^png2vircon gfx/bg.png -o bg.vtex' "$STUBLOG" && grep -q '^png2vircon gfx/font.png -o font.vtex' "$STUBLOG" \
+  && grep -q '^wav2vircon snd/boom.wav -o boom.vsnd' "$STUBLOG" && grep -q '^packrom game.xml -o bin/game.v32' "$STUBLOG" && ok || bad "--pack calls the tools as the scripts do"
+! grep -q 'png2vircon gfx/pre' "$STUBLOG" && ok || bad "--pack uses a .vtex as it is"
+[ ! -f Make.sh ] && [ ! -f Make.bat ] && [ ! -f gameOpt.xml ] && ok || bad "--pack writes no script and no optimized twin"
+# another name for the cartridge, in a folder that does not exist yet
+fresh; "$BIN" --pack=out/g.v32 game.asm 2>"$T/err" && [ -f out/g.v32 ] && [ ! -f bin/game.v32 ] && grep -q 'packed out/g.v32' "$T/err" && ok || bad "--pack=ROM"
+# a file the definition names is missing: nothing is converted or packed, the VBIN and the definition are there
+fresh; mv gfx/bg.png gfx/bg.gone; : > "$STUBLOG"
+"$BIN" --pack game.asm 2>"$T/err"; rc=$?
+[ "$rc" = 2 ] && [ ! -f bin/game.v32 ] && [ ! -s "$STUBLOG" ] && [ -f game.vbin ] && [ -f game.xml ] && ok || bad "--pack with a missing texture (rc=$rc)"
+grep -q "cannot find the texture file 'gfx/bg.png'" "$T/err" && grep -q '1 file that the ROM definition names is missing' "$T/err" && ok || bad "--pack names the missing file"
+fresh; rm gfx/pre.vtex; : > "$STUBLOG"; "$BIN" --pack game.asm 2>"$T/err"
+grep -q "cannot find the file 'gfx/pre.vtex'" "$T/err" && [ ! -s "$STUBLOG" ] && ok || bad "--pack: a missing .vtex used as it is"
+fresh; rm gfx/bg.png snd/boom.wav; "$BIN" --pack game.asm 2>"$T/err"; grep -q '2 files that the ROM definition names are missing' "$T/err" && ok || bad "--pack counts the missing files"
+# the tools
+fresh; PACKROM=nosuchpackrom "$BIN" --pack game.asm 2>"$T/err"; rc=$?
+[ "$rc" = 2 ] && grep -q 'nosuchpackrom is needed to pack the cartridge' "$T/err" && [ ! -f bin/game.v32 ] && ok || bad "--pack: a missing packrom (rc=$rc)"
+fresh; PNG2VIRCON=nosuchconv FORCE_MEDIACONV= "$BIN" --pack game.asm 2>"$T/err"; grep -q "^MEDIAtoVIRCON gfx/bg.png -o bg.vtex" "$STUBLOG" && ok || bad "--pack: PNG2VIRCON names a program that is not there: MEDIAtoVIRCON is used"
+fresh; FORCE_MEDIACONV=1 "$BIN" --pack game.asm 2>"$T/err"; grep -q '^MEDIAtoVIRCON gfx/bg.png -o bg.vtex' "$STUBLOG" && grep -q '^MEDIAtoVIRCON snd/boom.wav -o boom.vsnd' "$STUBLOG" && ok || bad "--pack: FORCE_MEDIACONV"
+fresh; PACKROM=false "$BIN" --pack game.asm 2>"$T/err"; rc=$?; [ "$rc" = 2 ] && grep -q 'packrom failed\|false failed' "$T/err" && ok || bad "--pack: a packrom that fails is a failure (rc=$rc)"
+fresh; printf '_a: hlt\n' > plain.asm; "$BIN" -b --pack plain.asm 2>/dev/null && [ -f bin/plain.v32 ] && grep -q '^packrom plain.xml -o bin/plain.v32' "$STUBLOG" && ok || bad "--pack for a BIOS with no textures or sounds"
+# from another folder: the cartridge goes where the scripts would put it
+fresh; mkdir -p src obj; cp game.asm src/; cp -R gfx snd src/; ( cd src && "$BIN" --pack -o ../obj/game.vbin game.asm 2>/dev/null ); [ -f bin/game.v32 ] && [ -f obj/game.vbin ] && ok || bad "--pack in the src/ + obj/ layout: bin/ in the parent"
+# the options it cannot work with
+for o in "--pack --standard" "--pack -T" "--pack -C" "--pack -O 0x100" "--pack --v32x"; do
+  fresh; "$BIN" $o game.asm >/dev/null 2>&1 && bad "$o accepted" || ok
+done
+fresh; "$BIN" --pack -o x.vbin < game.asm >/dev/null 2>&1 && bad "--pack from STDIN" || ok
+fresh; "$BIN" --pack --build-scripts game.asm 2>/dev/null && [ -f Make.sh ] && [ -f bin/game.v32 ] && ok || bad "--pack with --build-scripts does both"
+
 echo "rom tests: passed $pass, failed $fail"
 [ "$fail" = 0 ]

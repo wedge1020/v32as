@@ -187,6 +187,27 @@ macro:
 v32as -E -P game.asm
 ```
 
+### Código máquina en hexadecimal: `--hex`
+
+Para escribir código máquina directamente, pon las palabras de 32 bits en un archivo de texto cuyo nombre termine en `.hex` (o indica `--hex`):
+
+```
+; hello.hex: R0 = 5, y parar
+4E000000 00000005    ; mov R0, 5: la instrucción y su inmediato
+00000000             ; hlt
+```
+
+```
+v32as hello.hex          # comprueba las palabras, escribe hello.vbin
+v32as -T -c hello.hex    # las lista, con cada instrucción escrita como comentario
+```
+
+Una instrucción cuyo bit de inmediato está activo va seguida de su palabra de inmediato; las palabras que son datos van tras una etiqueta `data:`. `v32as` se detiene
+con un error ante una palabra que el ensamblador nunca habría escrito (un inmediato en una instrucción que no admite ninguno, un inmediato que falta, un
+`MOV` cuyo modo y bit de inmediato no concuerdan) y solo avisa de un campo que la instrucción no usa y que no es cero. El listado
+y el texto de `od -An -tx4` de un VBIN se pueden volver a leer. Las reglas están en el README ([Código máquina en
+hexadecimal](../README.es.md#código-máquina-en-hexadecimal---hex)).
+
 ---
 
 ## 5. El modo interactivo (`-i`)
@@ -254,7 +275,7 @@ v32as -i -c
 Las opciones que tienen sentido en una sesión se combinan con `-i`:
 `-b -c -O -T -n`, `-D -U -I`, `-w`, `-v` y `--standard`. Las que escriben
 archivos o necesitan un programa completo no, y son un error (estado 2):
-`-o -E -B -C -g -r --symbols --map -MD --rom-xml --build-scripts --v32x -s`,
+`-o -E -B -C -g -r --symbols --map -MD --rom-xml --build-scripts --pack --hex --v32x -s`,
 y cualquier archivo de entrada.
 
 ---
@@ -563,6 +584,14 @@ make NO_OPT=1
 MEDIACONV=/opt/v32/MEDIAtoVIRCON ./Make.sh
 ```
 
+### Empaquetar de una vez: `--pack`
+
+`v32as --pack game.asm` ensambla, escribe `game.xml`, convierte las texturas y los sonidos y ejecuta `packrom`, que deja `bin/game.v32`:
+todo el trabajo de `Make.sh` después del ensamblado, sin un script. Necesita encontrar `packrom` y los conversores (en el `PATH`, o nombrados
+por `PACKROM`, `PNG2VIRCON`, `WAV2VIRCON` y `MEDIACONV`). Si falta un archivo de textura o de sonido que el programa nombra, no se convierte ni se
+empaqueta nada: `v32as` lista los archivos que faltan y termina con estado 2, dejando `game.vbin` y `game.xml`. `--pack=out/game.v32` da nombre al
+cartucho. El gemelo optimizado y reconstruir solo lo que cambió son cosa de los scripts (`--build-scripts=make`).
+
 ---
 
 ### Música: `%tone` (V32SYNTH)
@@ -695,7 +724,7 @@ nota que nombra la macro y dónde está definida.
 | `--origin cannot be combined with --bios or --cart` | Da solo uno de `-b`, `-c`, `-O`. |
 | `--interactive cannot be combined with ...` | Consulta la [sección 5](#5-el-modo-interactivo--i). |
 | `-g needs binary output to a file` | `-g` y `-r` necesitan un VBIN escrito en un archivo (`-o FILE` o un único archivo de entrada), no un listado, `-E`, `-C` ni STDOUT. |
-| `--rom-xml and --build-scripts need a BIOS or cartridge VBIN written to a file` | Quita `-C`, `-T`, `-n`, `-E`, `-O`, `--v32x`, o da `-o FILE`. |
+| `--rom-xml, --build-scripts and --pack need a BIOS or cartridge VBIN written to a file` | Quita `-C`, `-T`, `-n`, `-E`, `-O`, `--v32x`, o da `-o FILE`. |
 
 Si una macro hace algo inesperado, mira `v32as -E -P file.asm`. Si `v32as`
 parece colgarse, está leyendo STDIN: canaliza o redirige el código fuente, o

@@ -15,7 +15,7 @@
 #include "pp.h"
 #include "heapstat.h"
 
-#define  VERSION            "20261219-dev"
+#define  VERSION            "20261220-dev"
 
 #define  BIOS_BASE          0x10000000u
 #define  CART_BASE          0x20000000u
@@ -344,6 +344,8 @@ asm_t;
 const kw_t  *kw_lookup      (const char *s, size_t n);      // case-insensitive
 const char  *opcode_name    (unsigned opcode);
 int          port_is_known  (unsigned port);
+int          opcode_class   (unsigned opcode);          // OC_*
+const char  *port_name      (unsigned port);            // or NULL
 
 ////////////////////////////////////////////////////////////////////////////////////////
 //

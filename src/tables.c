@@ -284,3 +284,34 @@ int  port_is_known (unsigned port)
 
     return ((port < sizeof (port_known)) ? port_known[port] : 0);
 }
+
+// the operand class (OC_*) of an opcode number: how its operands are written, hence which fields of the word it uses
+int  opcode_class (unsigned opcode)
+{
+    const kw_t  *k;
+
+    if (opcode >= 64)
+    {
+        return (OC_NONE);
+    }
+
+    k = kw_lookup (opcode_names[opcode], strlen (opcode_names[opcode]));
+
+    return (k != NULL ? k -> cls : OC_NONE);
+}
+
+// the name of an I/O port number (TIM_CurrentDate ...), or NULL
+const char  *port_name (unsigned port)
+{
+    size_t  i;
+
+    for (i = 0; i < sizeof (io_ports) / sizeof (io_ports[0]); i++)
+    {
+        if (io_ports[i].value == port)
+        {
+            return (io_ports[i].name);
+        }
+    }
+
+    return (NULL);
+}

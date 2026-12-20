@@ -20,6 +20,7 @@
 #include <ctype.h>
 #include <errno.h>
 #include <getopt.h>
+#include "hexin.h"
 #include <unistd.h>
 #include <stdint.h>
 #include <limits.h>
@@ -84,6 +85,9 @@ typedef struct
     const char  *script_dir;        // --build-script-dir DIR
     const char  *title_opt;         // --title-opt=TEXT: the title of the optimized definition
     int          same_opt_title;    // --no-diff-opt-title
+    int          hex;               // --hex: the input is hexadecimal machine code, not assembly (a .hex file implies it)
+    int          pack;              // --pack: also convert the assets and pack the cartridge (packrom)
+    const char  *pack_rom;          // --pack=FILE: where the packed cartridge goes
 }
 options_t;
 
@@ -119,6 +123,9 @@ static void  usage (FILE *fp)
            "  -B, --binary         write a VBIN (already the default; not with -T/-n/-E)\n"
            "  -C, --object         write a relocatable object (ASMFILE.v32ob) for v32asld;\n"
            "                       'global'/'extern' name the symbols objects share\n"
+           "      --hex            the input is machine code written as hexadecimal words\n"
+           "                       (a .hex file is read so too): it is checked as\n"
+           "                       instructions and written as a VBIN, or listed with -T\n"
            "      --v32x           write a v32nix executable (V32X: an 8-word header, then\n"
            "                       the program) instead of a VBIN; needs --origin\n"
            "      --v32x-data=N    the data words after the program (default: the\n"
@@ -157,6 +164,10 @@ static void  usage (FILE *fp)
            "                       (a script v32as did not write is never replaced)\n"
            "      --build-script-dir=DIR  write them in DIR, not next to the first source\n"
            "      --no-build-scripts  never write them (V32AS_BUILD_SCRIPT=1: the same)\n"
+           "      --pack[=FILE]    after assembling, write the ROM definition, convert the\n"
+           "                       textures and sounds and pack the cartridge with packrom\n"
+           "                       (bin/NAME.v32 where Make.sh would put it, or FILE); a\n"
+           "                       missing texture or sound file stops it before packing\n"
            "\n", fp);
     fputs ("Preprocessor:\n"
            "  -D, --define=NAME[=VALUE]\n"
@@ -1098,7 +1109,7 @@ static int  rom_outputs (const options_t *opt, const char *argv0, const char **f
     job.pp      = pp;
     bs_names (&job, &nm);
 
-    if ((opt -> rom_xml || scripts) && bs_write_xml (pp, nm.xml, opt -> output, opt -> bios, 0, title) != 0)
+    if ((opt -> rom_xml || scripts || opt -> pack) && bs_write_xml (pp, nm.xml, opt -> output, opt -> bios, 0, title) != 0)
     {
         rc = 2;
     }
@@ -1112,6 +1123,11 @@ static int  rom_outputs (const options_t *opt, const char *argv0, const char **f
     if (rc == 0 && scripts)
     {
         bs_emit_scripts (&job);                  // (a script that cannot be written is a warning: the program is built)
+    }
+
+    if (rc == 0 && opt -> pack && bs_pack (&job, opt -> pack_rom) != 0)
+    {
+        rc = 2;                                  // (the VBIN and the definition stay: the message says what stopped the cartridge)
     }
 
     bs_names_free (&nm);
@@ -1232,6 +1248,142 @@ static void  add_default_include_dirs (pp_t *pp, const char *argv0)
     free (dir);
 }
 
+
+////////////////////////////////////////////////////////////////////////////////////////
+//
+// --hex: machine code written as hexadecimal words (hexin.c): checked, then written as a VBIN or listed (-T)
+//
+static int  has_hex_extension (const char *path)
+{
+    size_t  n = strlen (path);
+
+    return (n > 4 && strcasecmp (path + n - 4, ".hex") == 0);
+}
+
+static int  hex_main (options_t *opt, const char **files, int nfiles, int nmopts, int nincdirs)
+{
+    const char  *bad = NULL;
+    const char  *in_name = (nfiles == 1 && strcmp (files[0], "-") != 0) ? files[0] : NULL;
+    int          listing = (opt -> text || opt -> none);
+    char        *derived = NULL;
+    FILE        *in = stdin, *out = stdout;
+    hex_t        h;
+    unsigned     errors;
+    int          rc = 0;
+
+    if (opt -> standard)                    bad = "--standard (it is not part of the official assembler)";
+    else if (nfiles > 1)                    bad = "more than one input file (it reads one)";
+    else if (opt -> object)                 bad = "-C";
+    else if (opt -> preprocess)             bad = "-E";
+    else if (opt -> debug)                  bad = "-g";
+    else if (opt -> relocs)                 bad = "-r";
+    else if (opt -> symbols)                bad = "--symbols";
+    else if (opt -> map)                    bad = "--map";
+    else if (opt -> v32x)                   bad = "--v32x";
+    else if (opt -> dep)                    bad = "-MD";
+    else if (opt -> step)                   bad = "-s";
+    else if (opt -> rom_xml || opt -> rom_xml_opt)  bad = "--rom-xml";
+    else if (opt -> build_scripts > 0)      bad = "--build-scripts";
+    else if (opt -> pack)                   bad = "--pack";
+    else if (nmopts > 0)                    bad = "-D or -U";
+    else if (nincdirs > 0)                  bad = "-I";
+
+    if (bad != NULL)
+    {
+        fprintf (stderr, "v32as: --hex (machine code, no source to preprocess) cannot be combined with %s\n", bad);
+        return (2);
+    }
+
+    // where the words are, for the listing and for the OFFSET: lines
+    hex_init (&h);
+
+    if (opt -> bios || opt -> cart || opt -> origin_set)
+    {
+        h.has_base = 1;
+        h.base     = opt -> origin_set ? opt -> origin : (opt -> bios ? BIOS_BASE : CART_BASE);
+    }
+
+    if (in_name != NULL)
+    {
+        in = fopen (in_name, "rb");
+
+        if (in == NULL)
+        {
+            fprintf (stderr, "v32as: cannot read '%s': %s\n", in_name, strerror (errno));
+            return (2);
+        }
+    }
+
+    errors = hex_read (&h, in, in_name != NULL ? in_name : "<stdin>", !opt -> no_warn);
+
+    if (in != stdin)
+    {
+        fclose (in);
+    }
+
+    if (errors > 0)
+    {
+        fprintf (stderr, "v32as: %u error%s: nothing written\n", errors, errors == 1 ? "" : "s");
+        hex_free (&h);
+        return (1);
+    }
+
+    if (opt -> output == NULL && !listing && in_name != NULL)
+    {
+        derived = vbin_name (in_name, ".vbin");
+        opt -> output = derived;
+    }
+
+    if (opt -> output != NULL)
+    {
+        if (in_name != NULL && same_file (in_name, opt -> output))
+        {
+            fprintf (stderr, "v32as: the output file '%s' is also an input file\n", opt -> output);
+            rc = 2;
+        }
+        else
+        {
+            out = v32_fopen_out (opt -> output, listing ? "w" : "wb");
+
+            if (out == NULL)
+            {
+                fprintf (stderr, "v32as: cannot write '%s': %s\n", opt -> output, strerror (errno));
+                rc = 2;
+            }
+        }
+    }
+    else if (!listing && isatty (STDOUT_FILENO))
+    {
+        fprintf (stderr, "v32as: refusing to write binary data to a terminal (use -o FILE or redirect STDOUT)\n");
+        rc = 2;
+    }
+
+    if (rc == 0 && (listing ? hex_listing (&h, out) : hex_write_vbin (&h, out)) != 0)
+    {
+        fprintf (stderr, "v32as: error writing the output\n");
+        rc = 2;
+    }
+
+    if (out != NULL && out != stdout)
+    {
+        fclose (out);
+
+        if (rc != 0 && opt -> output != NULL)
+        {
+            discard_output (opt -> output);
+        }
+    }
+    else
+    {
+        fflush (stdout);
+    }
+
+    hex_free (&h);
+    free (derived);
+
+    return (rc);
+}
+
 int  main (int  argc, char **argv)
 {
     static const struct option  long_options[] =
@@ -1260,6 +1412,8 @@ int  main (int  argc, char **argv)
         { "build-script-dir", required_argument, 0, 1014 },
         { "title-opt", required_argument, 0, 1020 },
         { "no-diff-opt-title", no_argument, 0, 1021 },
+        { "hex",      no_argument,       0, 1030 },
+        { "pack",     optional_argument, 0, 1031 },
         { "binary",   no_argument,       0, 'B' },
         { "debug",    optional_argument, 0, 'g' },
         { "origin",   required_argument, 0, 'O' },
@@ -1374,6 +1528,8 @@ int  main (int  argc, char **argv)
             case 1020: opt.title_opt = optarg;    break;
             case 1021: opt.same_opt_title = 1;    break;
             case 1015: opt.keep_local_names = 1;  break;
+            case 1030: opt.hex = 1;               break;
+            case 1031: opt.pack = 1;  opt.pack_rom = optarg;  break;
             case 1005:
             {
                 char  *spec = malloc (strlen (optarg) + 2);
@@ -1512,6 +1668,7 @@ int  main (int  argc, char **argv)
         else if (opt.v32x)                  bad = "--v32x";
         else if (opt.rom_xml || opt.rom_xml_opt)  bad = "--rom-xml";
         else if (opt.build_scripts > 0)     bad = "--build-scripts";
+        else if (opt.pack)                  bad = "--pack";
 
         if (bad != NULL)
         {
@@ -1523,6 +1680,23 @@ int  main (int  argc, char **argv)
     {
         usage (stderr);
         return (2);
+    }
+
+    // a .hex file is machine code in hexadecimal: --hex
+    if (!opt.hex && !opt.standard && !will_repl && nfiles == 1 && has_hex_extension (files[0]))
+    {
+        opt.hex = 1;
+    }
+
+    if (opt.hex)
+    {
+        if (will_repl)
+        {
+            fprintf (stderr, "v32as: --interactive cannot be combined with --hex\n");
+            return (2);
+        }
+
+        return (hex_main (&opt, files, nfiles, nmopts, nincdirs));
     }
 
     if (opt.object)
@@ -1644,29 +1818,31 @@ int  main (int  argc, char **argv)
         opt.build_scripts = -1;
     }
 
-    if (opt.rom_xml || opt.rom_xml_opt || opt.build_scripts > 0)
+    if (opt.rom_xml || opt.rom_xml_opt || opt.build_scripts > 0 || opt.pack)
     {
         const char  *bad;
         int          k;
 
         if (opt.standard)
         {
-            fprintf (stderr, "v32as: --rom-xml, --rom-xml-opt and --build-scripts are not part of the official assembler (--standard)\n");
+            fprintf (stderr, "v32as: --rom-xml, --rom-xml-opt, --build-scripts and --pack are not part of the official assembler (--standard)\n");
             return (2);
         }
 
         if (!opt.binary || opt.output == NULL || opt.object || opt.v32x || opt.origin_set)
         {
-            fprintf (stderr, "v32as: --rom-xml and --build-scripts need a BIOS or cartridge VBIN written to a file "
+            fprintf (stderr, "v32as: --rom-xml, --build-scripts and --pack need a BIOS or cartridge VBIN written to a file "
                              "(give -o FILE or a single input file; not with -C, -T, -n, -E, -O or --v32x)\n");
             return (2);
         }
 
-        if (opt.build_scripts > 0)
+        if (opt.build_scripts > 0 || opt.pack)
         {
+            const char  *what = opt.pack ? "--pack" : "--build-scripts";
+
             if (nfiles == 0)
             {
-                fprintf (stderr, "v32as: --build-scripts needs source files\n");
+                fprintf (stderr, "v32as: %s needs source files\n", what);
                 return (2);
             }
 
@@ -1674,7 +1850,7 @@ int  main (int  argc, char **argv)
             {
                 if (strcmp (files[k], "-") == 0)
                 {
-                    fprintf (stderr, "v32as: --build-scripts needs source files (not STDIN)\n");
+                    fprintf (stderr, "v32as: %s needs source files (not STDIN)\n", what);
                     return (2);
                 }
             }
@@ -1684,7 +1860,7 @@ int  main (int  argc, char **argv)
                 opt.script_formats = "sh,bat";
             }
 
-            bad = bs_bad_format (opt.script_formats);
+            bad = opt.build_scripts > 0 ? bs_bad_format (opt.script_formats) : NULL;
 
             if (bad != NULL)
             {
@@ -2132,7 +2308,7 @@ int  main (int  argc, char **argv)
                          "they take effect where the program is assembled to a VBIN\n");
     }
 
-    if (rc == 0 && opt.binary && (opt.rom_xml || opt.rom_xml_opt || opt.build_scripts > 0))
+    if (rc == 0 && opt.binary && (opt.rom_xml || opt.rom_xml_opt || opt.build_scripts > 0 || opt.pack))
     {
         rc = rom_outputs (&opt, argv[0], files, nfiles, mopts, nmopts, incdirs, nincdirs, pp);
     }

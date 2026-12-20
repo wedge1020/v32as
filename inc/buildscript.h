@@ -79,6 +79,14 @@ void  bs_names_free (bs_names_t *n);
 // Returns 0 (also when a file was kept), or -1 on a message about a script that could not be written.
 int   bs_emit_scripts (const bs_job_t *job);
 
+// --pack: the work of Make.sh after the assembly, done now.  Checks that every texture and sound file the definition
+// names is there (else nothing is converted or packed), converts what has to be converted (png2vircon, wav2vircon,
+// MEDIAtoVIRCON; PACKROM, PNG2VIRCON, WAV2VIRCON, MEDIACONV and FORCE_MEDIACONV in the environment name other
+// programs, as in the scripts), and packs the cartridge with packrom into bin/NAME.v32 where Make.sh would write it,
+// or into ROM when that is not NULL.  The definition (job->xml) must have been written.  Returns 0, or -1 with the
+// reason on STDERR.
+int   bs_pack (const bs_job_t *job, const char *rom);
+
 // Is FORMATS a valid list ("sh", "bat", "make", "sh,bat" ...)?  Returns the offending word, or NULL.
 const char  *bs_bad_format (const char *formats);
 

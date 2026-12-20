@@ -67,6 +67,7 @@ añadidos. En términos generales:
   * [El lenguaje](#el-lenguaje)
   * [`--standard`](#--standard-exactamente-el-ensamblador-oficial)
   * [Preprocesador](#preprocesador)
+  * [Código máquina en hexadecimal: `--hex`](#código-máquina-en-hexadecimal---hex)
   * [Definición del cartucho y scripts de construcción](#definición-del-cartucho-y-scripts-de-construcción)
   * [Música: `%tone`](#música-tone-v32synth)
   * [Registros internos](#registros-internos-extensión)
@@ -139,7 +140,8 @@ en `build/` y las herramientas en `bin/`.
 
 ```
     v32as [-b|-c|-O ADDR] [-o FILE] [-g[MODE]] [--map FILE] [-r FILE] [-w] [-D NAME[=VAL]] [-U NAME] [-I DIR]
-          [--rom-xml FILE] [--build-scripts[=sh,bat,make]] [--standard] [-T|-n] [-E [-P] [--keep-locals]] [-s] [-v] [FILE...|-]
+          [--rom-xml FILE] [--build-scripts[=sh,bat,make]] [--pack[=ROM]] [--standard] [-T|-n] [-E [-P] [--keep-locals]] [-s] [-v] [FILE...|-]
+    v32as --hex [-b|-c|-O ADDR] [-o FILE] [-T|-n] [-w] [FILE.hex|-]
     v32as -i [-b|-c|-O ADDR] [-T|-n] [-D NAME[=VAL]] [-U NAME] [-I DIR] [-w] [-v] [--standard]
 ```
 
@@ -183,6 +185,8 @@ texto completo.
   de programa, palabras de datos, entrada 0, origen, indicadores 0), y luego el programa. Las palabras de datos (que el `exec` de v32nix pone a cero tras el programa) proceden
   de `--v32x-data N`, o del `%define __V32X_DATAWORDS N` del código fuente (lo que escribe `v32cc --data-after-text`). En la consola una palabra
   de archivo es una palabra de máquina, tal como la lee el `exec` de v32nix.
+- `--hex` lee la entrada como código máquina escrito en palabras hexadecimales, no como ensamblador: las comprueba como instrucciones y escribe el VBIN
+  (o las lista con `-T`). Un archivo que termina en `.hex` se lee así sin ella. Consulta [Código máquina en hexadecimal](#código-máquina-en-hexadecimal---hex).
 - `-T, --text` imprime un listado legible (las codificaciones de las instrucciones) en lugar de escribir un VBIN.
   Las líneas `OFFSET:` (dirección) solo se imprimen cuando `-b`, `-c` u `-O` dan una base; `-n, --none` es `-T` sin dirección base.
   (`-B, --binary` sigue existiendo, y solo dice lo que ya es el valor por defecto.)
@@ -247,6 +251,8 @@ construcción](#definición-del-cartucho-y-scripts-de-construcción).
   estructura `src/` + `obj/`), y las definiciones que usan (`NAME.xml`, `NAMEOpt.xml`) salvo que `--rom-xml` nombre la primera.
 - `--no-build-scripts` nunca los escribe (los scripts lo pasan al `v32as` que ejecutan; también lo hace la variable de entorno `V32AS_BUILD_SCRIPT`).
 - `--build-script-dir DIR` escribe los scripts en DIR (que debe existir) en su lugar.
+- `--pack[=ROM]` convierte además las texturas y los sonidos y empaqueta el cartucho con `packrom`, cuando están todos los archivos que nombra la definición:
+  `bin/NAME.v32` (donde lo pone `Make.sh`), o ROM. Escribe la definición (`NAME.xml`) como `--build-scripts`, y ningún script.
 
 ### Compatibilidad y diagnósticos
 
@@ -263,7 +269,7 @@ construcción](#definición-del-cartucho-y-scripts-de-construcción).
   introduce; `.help .labels .dump .reset .quit` son sus comandos, un `%macro` o `%if` continúa en las líneas siguientes (indicador `...>`).
   No admite archivos de entrada. Se combina con `-b -c -O -T -n` (sin ninguna de ellas las direcciones empiezan en 0), `-D -U -I`, `-w`, `-v` y
   `--standard`; con una opción que escribe un archivo o que necesita un programa completo (`-o -E -B -C -g -r --symbols --map -MD --rom-xml
-  --rom-xml-opt --build-scripts --v32x -s`) es un error de uso. La edición de línea y el historial necesitan GNU readline (o libedit de macOS) en el momento de compilar.
+  --rom-xml-opt --build-scripts --pack --hex --v32x -s`) es un error de uso. La edición de línea y el historial necesitan GNU readline (o libedit de macOS) en el momento de compilar.
 - `-h, --help`, `-V, --version`.
 
 ## Archivos de salida
@@ -679,6 +685,38 @@ incorrecto, una etiqueta duplicada o indefinida, `global` de una etiqueta que nu
 lleva las mismas notas que un error del preprocesador: `file:line: note: included from here` por cada nivel de `%include`, `note: in expansion of macro 'X' (defined at
 file:line)` por cada nivel de macro, `note: in %rep, iteration N`. Una línea del archivo principal que ninguna macro ni `%rep` produjo no lleva ninguna.
 
+## Código máquina en hexadecimal: `--hex`
+
+Para programar directamente en código máquina, o para comprobar palabras que escribió otra herramienta, `v32as --hex FILE.hex` lee palabras de 32 bits
+escritas en hexadecimal, las comprueba como instrucciones de Vircon32 y escribe el VBIN (`FILE.vbin`; `-o` da otro nombre). Un archivo cuyo nombre
+termina en `.hex` se lee así sin `--hex`; desde STDIN, indica `--hex`. Es una extensión (un error con `--standard`).
+
+```
+; R0 = 5, y parar
+4E000000 00000005       ; mov R0, 5: la instrucción y luego su inmediato
+00000000                ; hlt
+data: 3FC00000 00001234 ; palabras que son datos, no instrucciones
+```
+
+- **El texto.** Una palabra son hasta ocho dígitos hexadecimales, con o sin `0x`, con `_` permitido en medio (`4E00_0000`); puede haber cualquier número
+  por línea, separadas por espacios o comas. `;`, `#` y `//` empiezan un comentario.
+- **Instrucciones, inmediatos y datos.** Una palabra de instrucción es `opcode (6 bits) | bit de inmediato | R1 (4) | R2 (4) | modo (3) | puerto (14)`; cuando
+  su bit de inmediato está activo, la palabra siguiente es su inmediato, así que `4E000000 00000005` es un solo `mov`. Una palabra es una instrucción salvo que sea el
+  inmediato de la anterior. Una etiqueta dice qué son las palabras que la siguen en su línea: `instruction:`, `immediate:` o `data:` (una etiqueta sola en
+  su línea vale hasta la siguiente). Las palabras que son datos deben llevar etiqueta, o se leen como instrucciones.
+- **Qué se comprueba.** Un *error* es una palabra que el ensamblador nunca habría escrito, y no se escribe nada: un bit de inmediato en una instrucción
+  que no admite ninguno, un `MOV` cuyo modo y bit de inmediato no concuerdan, un inmediato que falta (también al final de la entrada) o que ninguna instrucción
+  pide, una palabra que no es hexadecimal. Un *aviso* (`-w` lo silencia) es un campo que la instrucción no usa y que no es cero (a menudo una palabra
+  de datos leída como instrucción: ponle `data:`), o un puerto de E/S que la consola no tiene. Solo se muestran los diez primeros errores.
+- **`-T` lista las palabras** como `v32as -T` lista un código fuente ensamblado, con la instrucción escrita como comentario (`instruction: 0x4E000000 ; mov R0, 5`);
+  `-b`, `-c` u `-O` añaden las líneas `OFFSET:`. `--hex` puede volver a leer un listado así: una línea `OFFSET:` que no está donde sus palabras
+  (palabras añadidas o quitadas encima, u otra base) es un error, lo que detecta un listado desplazado. También el texto de un VBIN hecho con
+  `od -An -tx4` (la cabecera `V32-`, `VBIN`, el tamaño y luego el programa: se comprueba el tamaño). Un límite: el listado de un código fuente
+  en ensamblador muestra por su nombre una etiqueta aún no definida (`immediate: _later`), y un nombre no es una palabra que se pueda releer; lista en su lugar el VBIN:
+  `v32as --hex -T FILE.hex`, o un `.vbin` volcado con `od`.
+- **No se combina** con lo que necesita un código fuente: `-D -U -I -E -C -g -r --symbols --map --v32x -MD -s --rom-xml --build-scripts --pack`, ni con
+  más de un archivo de entrada. `-b`, `-c` y `-O` solo dan la base de `OFFSET:`. La prueba es `tests/hex_tests.sh` (`make test`).
+
 ## Definición del cartucho y scripts de construcción
 
 Un cartucho es un programa más las texturas y los sonidos que usa,
@@ -773,6 +811,15 @@ escribiste tú nunca se sustituye:
 - Un script cuyo texto no cambiaría no se toca en absoluto. Uno que tiene que cambiar se escribe en un archivo temporal y se renombra sobre el
   antiguo, de modo que un shell que esté ejecutando el `Make.sh` antiguo sigue leyendo el texto antiguo. (`cmd.exe` lee un `.bat` por posición, así que para `Make.bat`
   los dos primeros puntos son lo que lo protege.)
+
+**`--pack[=ROM]`** hace por sí sola lo que el script hace después del ensamblado: escribe la definición (`NAME.xml`, o el archivo que nombra `--rom-xml`),
+comprueba que están todos los archivos de texturas y sonidos que nombra, los convierte (`png2vircon`, `wav2vircon`, `MEDIAtoVIRCON`, como los
+scripts) y ejecuta `packrom` para hacer `bin/NAME.v32`, donde lo pone `Make.sh` (`--pack=FILE` da otro archivo). Si falta un archivo, no se
+convierte ni se empaqueta nada: `v32as` dice cuál, termina con estado 2 y deja el VBIN y la definición. `PACKROM`, `PNG2VIRCON`, `WAV2VIRCON`,
+`MEDIACONV` y `FORCE_MEDIACONV` funcionan como en los scripts. Solo hace el cartucho normal (el gemelo optimizado, y reconstruir solo lo que
+cambió, son cosa de `--build-scripts=make`); necesita un sistema que pueda ejecutar programas (no está en una compilación hecha con `v32cc`); su rama de Windows
+se comprobó leyéndola, como `Make.bat`. Tiene en cuenta `--build-script-dir` para saber dónde trabajar, y se combina con
+`--build-scripts`, que entonces escribe también los scripts.
 
 Las pruebas están en `tests/rom_tests.sh` (`make test`), con sustitutos para
 `packrom`, `png2vircon`, `wav2vircon`, `MEDIAtoVIRCON` y `v32opt`; `Make.bat` se comprobó

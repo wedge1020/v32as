@@ -871,6 +871,7 @@ typedef struct
     int         nconv;
     v32b_assets assets;
     char       *dep;                // the Makefile's dependency file
+    sv_t        natives;            // the textures and sounds used as they are (.vtex, .vsnd), relative to dir
 }
 plan_t;
 
@@ -940,6 +941,7 @@ static void  plan_free (plan_t *pl)
 
     free (pl -> conv);
     free (pl -> dep);
+    sv_free (&pl -> natives);
 }
 
 static void  copy_args (bs_args_t *to, const bs_args_t *from, const char *dir)
@@ -1046,7 +1048,14 @@ static void  make_plan (plan_t *pl, const bs_job_t *job)
 
         for (i = 0; i < n; i++)
         {
-            if (r[i].convert_in != NULL)
+            if (r[i].convert_in == NULL)
+            {
+                char  *nat = join2 (xdir, r[i].xml_name);
+
+                sv_add (&pl -> natives, nat);
+                free (nat);
+            }
+            else
             {
                 conv_t  *c;
 
@@ -2017,6 +2026,284 @@ const char  *bs_bad_format (const char *formats)
 
     return (v32b_formats (formats, &sh, &bat, &mk));
 }
+
+////////////////////////////////////////////////////////////////////////////////////////
+//
+// --pack: what Make.sh does after the assembly (convert the textures and sounds, pack the cartridge), done here
+//
+// The same plan as the scripts' (same file names, same tools, same variables to name another program: PACKROM,
+// PNG2VIRCON, WAV2VIRCON, MEDIACONV, FORCE_MEDIACONV), run from the folder the scripts would be in.  Nothing is
+// converted or packed unless every file the definition names is there.
+//
+#ifndef __V32CC__
+
+static const char  *tool_name (const char *var, const char *stock)
+{
+    const char  *e = getenv (var);
+
+    return (e != NULL && e[0] != 0 ? e : stock);
+}
+
+static void  add_word (sb_t *b, const char *s)
+{
+    sb_putc (b, ' ');
+#ifdef _WIN32
+    sb_putc (b, '"');
+    sb_puts (b, s);
+    sb_putc (b, '"');
+#else
+    put_sh (b, s);
+#endif
+}
+
+static int  run_command (const char *what, const sb_t *cmd)
+{
+    int  r;
+
+    fflush (stdout);
+    fflush (stderr);
+    r = system (cmd -> s);
+
+    if (r != 0)
+    {
+        fprintf (stderr, "v32as: --pack: %s failed\n", what);
+        return (-1);
+    }
+
+    return (0);
+}
+
+// is NAME a program: a file named with its path, or a command found in the PATH
+static int  have_tool (const char *name)
+{
+    sb_t  c = { 0 };
+    int   r;
+
+#ifdef _WIN32
+    sb_puts (&c, "where");
+    add_word (&c, name);
+    sb_puts (&c, " >nul 2>nul");
+#else
+    sb_puts (&c, "command -v");
+    add_word (&c, name);
+    sb_puts (&c, " >/dev/null 2>&1");
+#endif
+    r = system (c.s);
+    free (c.s);
+
+    return (r == 0);
+}
+
+static int  need_tool (const char *name, const char *var)
+{
+    if (have_tool (name))
+    {
+        return (0);
+    }
+
+    fprintf (stderr, "v32as: --pack: %s is needed to pack the cartridge, but was not found in the PATH (set %s to name another program)\n", name, var);
+
+    return (-1);
+}
+
+// the converter for a stock format: the stock program, or MEDIAtoVIRCON when that is missing (or FORCE_MEDIACONV is set)
+static const char  *pick_converter (const char *stock, const char *media)
+{
+    const char  *force = getenv ("FORCE_MEDIACONV");
+
+    if (force != NULL && force[0] != 0)
+    {
+        return (media);
+    }
+
+    return (have_tool (stock) || !have_tool (media) ? stock : media);
+}
+
+static void  make_path (const char *dir)
+{
+    char  *d = xdup (dir);
+    char  *p;
+
+    for (p = d + 1; *p; p++)
+    {
+        if (IS_SEP (*p) && !IS_SEP (p[-1]))
+        {
+            *p = 0;
+            (void) v32_mkdir1 (d);
+            *p = dir[p - d];
+        }
+    }
+
+    (void) v32_mkdir1 (d);
+    free (d);
+}
+
+int  bs_pack (const bs_job_t *job, const char *rom_arg)
+{
+    plan_t       pl;
+    const char  *packrom = tool_name ("PACKROM", "packrom");
+    const char  *mediaconv = tool_name ("MEDIACONV", "MEDIAtoVIRCON");
+    const char  *texconv = NULL, *sndconv = NULL;
+    char        *rom;
+    char        *shown;
+    int          i, missing = 0, rc = -1;
+    sb_t         c = { 0 };
+
+    char        *here = path_absolute (".");
+
+    make_plan (&pl, job);
+
+    // the ROM: where Make.sh would put it, or where it was asked for (as a path from here, made absolute before moving)
+    if (rom_arg != NULL && rom_arg[0] != 0)
+    {
+        rom   = path_absolute (rom_arg);
+        shown = xdup (rom_arg);
+    }
+    else
+    {
+        char  *abs = join2 (pl.dir, pl.rom);
+
+        rom   = xdup (pl.rom);
+        shown = path_relative (here, abs);
+        free (abs);
+    }
+
+    if (chdir (pl.dir) != 0)
+    {
+        fprintf (stderr, "v32as: --pack: cannot enter '%s': %s\n", pl.dir, strerror (errno));
+        goto done;
+    }
+
+    // every file the definition names
+    for (i = 0; i < pl.nconv; i++)
+    {
+        if (access (pl.conv[i].in, R_OK) != 0)
+        {
+            fprintf (stderr, "v32as: --pack: cannot find the %s file '%s'\n", pl.conv[i].sound ? "sound" : "texture", pl.conv[i].in);
+            missing++;
+        }
+    }
+
+    for (i = 0; i < pl.natives.n; i++)
+    {
+        if (access (pl.natives.v[i], R_OK) != 0)
+        {
+            fprintf (stderr, "v32as: --pack: cannot find the file '%s'\n", pl.natives.v[i]);
+            missing++;
+        }
+    }
+
+    if (missing > 0)
+    {
+        fprintf (stderr, "v32as: --pack: %d file%s that the ROM definition names %s missing: the cartridge is not packed "
+                         "(the VBIN and the definition are written)\n", missing, missing == 1 ? "" : "s", missing == 1 ? "is" : "are");
+        goto done;
+    }
+
+    // the tools
+    if (need_tool (packrom, "PACKROM") != 0)
+    {
+        goto done;
+    }
+
+    if (pl.assets.tex_stock)
+    {
+        texconv = pick_converter (tool_name ("PNG2VIRCON", "png2vircon"), mediaconv);
+
+        if (need_tool (texconv, "PNG2VIRCON") != 0)  { goto done; }
+    }
+
+    if (pl.assets.snd_stock)
+    {
+        sndconv = pick_converter (tool_name ("WAV2VIRCON", "wav2vircon"), mediaconv);
+
+        if (need_tool (sndconv, "WAV2VIRCON") != 0)  { goto done; }
+    }
+
+    if (pl.assets.media && need_tool (mediaconv, "MEDIACONV") != 0)
+    {
+        goto done;
+    }
+
+    for (i = 0; i < pl.dirs.n; i++)
+    {
+        make_path (pl.dirs.v[i]);
+    }
+
+    // convert
+    for (i = 0; i < pl.nconv; i++)
+    {
+        const conv_t  *cv = &pl.conv[i];
+        const char    *prog = cv -> kind == V32B_MEDIA ? mediaconv : (cv -> sound ? sndconv : texconv);
+
+        c.n = 0;
+
+        if (c.s != NULL)  { c.s[0] = 0; }
+
+        add_word (&c, prog);
+        add_word (&c, cv -> in);
+        add_word (&c, "-o");
+        add_word (&c, cv -> out);
+
+        if (cv -> sound && pl.bios && strcmp (prog, mediaconv) == 0)
+        {
+            add_word (&c, "--bios");
+        }
+
+        if (run_command (prog, &c) != 0)
+        {
+            goto done;
+        }
+    }
+
+    // pack
+    {
+        char  *rd = dir_name (rom);
+
+        make_path (rd);
+        free (rd);
+    }
+
+    c.n = 0;
+
+    if (c.s != NULL)  { c.s[0] = 0; }
+
+    add_word (&c, packrom);
+    add_word (&c, pl.xml);
+    add_word (&c, "-o");
+    add_word (&c, rom);
+
+    if (run_command (packrom, &c) != 0)
+    {
+        goto done;
+    }
+
+    fprintf (stderr, "v32as: packed %s\n", shown);
+    rc = 0;
+
+done:
+    free (c.s);
+    free (here);
+    free (rom);
+    free (shown);
+    plan_free (&pl);
+
+    return (rc);
+}
+
+#else
+
+int  bs_pack (const bs_job_t *job, const char *rom_arg)
+{
+    (void) job;
+    (void) rom_arg;
+    fprintf (stderr, "v32as: --pack needs a host that can run other programs (it is not available in this build)\n");
+
+    return (-1);
+}
+
+#endif
+
 
 int  bs_emit_scripts (const bs_job_t *job)
 {

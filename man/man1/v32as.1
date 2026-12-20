@@ -1,4 +1,4 @@
-.TH V32AS 1 "2026-12-19" "v32as 20261219-dev" "Vircon32 assembler manual"
+.TH V32AS 1 "2026-12-20" "v32as 20261220-dev" "Vircon32 assembler manual"
 .SH NAME
 v32as \- assembler for the Vircon32 console
 .SH SYNOPSIS
@@ -143,6 +143,41 @@ writes (0 if neither is present).
 .TP
 .BI \-\-v32x\-data= N
 The number of data words recorded in the V32X header.
+.TP
+.B \-\-hex
+Read the input as machine code written as 32\-bit words in hexadecimal, not as assembly, check the words as instructions
+and write the VBIN (or list them, with
+.BR \-T ).
+A file whose name ends in
+.B .hex
+is read this way without the option.
+Words are up to eight hex digits (0x and \fB_\fR allowed), any number per line;
+.BR ; ", " # " and " //
+start a comment.
+An instruction whose immediate bit is set is followed by its immediate word;
+a tag
+.RB ( instruction: ", " immediate: " or " data: )
+says what the words after it on the line are (a tag alone on its line holds until the next one), and words that are data need one.
+An immediate on an instruction that takes none, a missing immediate, a
+.B MOV
+whose mode and immediate bit disagree, or a word that is not hexadecimal is an error and nothing is written;
+a field the instruction does not use that is not zero, or an I/O port the console does not have, is a warning.
+The listing of
+.B \-T
+(with
+.B OFFSET:
+lines when
+.BR \-b ", " \-c " or " \-O
+gives a base) can be read back, as can the text of
+.BR "od \-An \-tx4" " of a VBIN;"
+an
+.B OFFSET:
+line that is not where its words are is an error.
+Cannot be combined with
+.BR \-D ", " \-U ", " \-I ", " \-E ", " \-C ", " \-g ", " \-r ", " \-\-symbols ", " \-\-map ", " \-\-v32x ", " \-MD ", " \-s ,
+.BR \-\-rom\-xml ", " \-\-build\-scripts ", " \-\-pack
+or
+.BR \-\-standard .
 .TP
 .BR \-T ", " \-\-text
 Print a human\-readable listing (the instruction encodings) instead of writing a
@@ -551,6 +586,25 @@ Write the scripts in
 .I DIR
 (which must exist) instead.
 .TP
+.BR \-\-pack [= \fIROM\fP]
+After the assembly, do what the build scripts do without one: write the ROM definition
+.RI ( NAME .xml),
+check that every texture and sound file it names is there, convert them
+.RB ( png2vircon ", " wav2vircon ", " MEDIAtoVIRCON ),
+and run
+.B packrom
+to make
+.BR bin/\fINAME\fP.v32 ,
+where
+.B Make.sh
+puts it, or
+.IR ROM .
+If a file is missing nothing is converted or packed: the missing files are listed, the exit status is 2, and the VBIN and the definition stay.
+.BR PACKROM ", " PNG2VIRCON ", " WAV2VIRCON ", " MEDIACONV " and " FORCE_MEDIACONV
+work as in the scripts.
+Only the regular cartridge is made (the optimized twin is for
+.BR \-\-build\-scripts ).
+.TP
 .BI \-\-title\-opt= TEXT
 Title of the optimized cartridge, in
 .IR NAME Opt.xml .
@@ -631,7 +685,7 @@ It combines with
 and
 .BR \-\-standard ;
 an option that writes a file or needs a whole program
-.RB ( "\-o \-E \-B \-C \-g \-r \-\-symbols \-\-map \-MD \-\-rom\-xml \-\-rom\-xml\-opt \-\-build\-scripts \-\-v32x \-s" )
+.RB ( "\-o \-E \-B \-C \-g \-r \-\-symbols \-\-map \-MD \-\-rom\-xml \-\-rom\-xml\-opt \-\-build\-scripts \-\-pack \-\-hex \-\-v32x \-s" )
 is a usage error.
 Line editing and history are available when v32as was built with GNU readline
 (or macOS's libedit).
