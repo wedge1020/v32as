@@ -377,8 +377,10 @@ also take 0 for the music voices),
 .B _synth_note
 (R0 voice 1..12, R1 instrument, R2 note, R3 frames, R4 volume 0..15) and
 .B _synth_volume
-(R0 = 0..15); every register but R0 is kept.
-The player uses SPU channels 4 to 15 and 243 words of RAM at
+(R0 = 0..15), _synth_volume_music and _synth_volume_sfx (the same), and
+.B _synth_volume_voice
+(R0 = voice 1..12, R1 = 0..15); every register but R0 is kept.
+The player uses SPU channels 4 to 15 and 247 words of RAM at
 .B V32SYNTH_RAM
 (0x3F0000 unless the program defines it before the first
 .BR %tone ).

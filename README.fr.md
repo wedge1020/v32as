@@ -1065,7 +1065,7 @@ une étiquette par nom (`_NAME_theme`, `_NAME_lead`). Placez-la après le code, 
 %tone tunes "chiptune.tone"
 ```
 
-Le lecteur utilise les canaux 4 à 15 du SPU et 243 mots de RAM à `V32SYNTH_RAM` (0x3F0000 sauf si le programme le
+Le lecteur utilise les canaux 4 à 15 du SPU et 247 mots de RAM à `V32SYNTH_RAM` (0x3F0000 sauf si le programme le
 définit d'abord), conserve tous les registres sauf R0 et sonne exactement comme le lecteur C de v32cc, échantillon par
 échantillon. Voir [`docs/SYNTH.md`](docs/SYNTH.md) (en anglais).
 

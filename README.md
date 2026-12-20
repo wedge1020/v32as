@@ -853,7 +853,7 @@ Put it after the code, where data goes.
 %tone tunes "chiptune.tone"
 ```
 
-The player uses SPU channels 4 to 15 and 243 words of RAM at `V32SYNTH_RAM` (0x3F0000 unless the program defines it
+The player uses SPU channels 4 to 15 and 247 words of RAM at `V32SYNTH_RAM` (0x3F0000 unless the program defines it
 first), keeps every register but R0, and sounds the same, sample for sample, as the C player of v32cc. See
 [`docs/SYNTH.md`](docs/SYNTH.md).
 

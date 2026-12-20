@@ -590,8 +590,8 @@ _frame:
 v32lua, v32cc, v32c++ and V32BASIC read too), writes one looped wave per waveform it uses next to it
 (`v32synth_square.wav` ...) and adds those to the cartridge's sounds like `%sound`, includes the player once, and places
 the bank with a label per name: `_tunes_theme`, `_tunes_coin`, `_tunes_lead`. The calls are `_synth_update`,
-`_synth_play`, `_synth_sfx`, `_synth_stop`, `_synth_playing`, `_synth_note` and `_synth_volume`, with their arguments in
-R0 to R4; the player uses SPU channels 4 to 15 and 243 words of RAM at `V32SYNTH_RAM` (0x3F0000 unless defined first).
+`_synth_play`, `_synth_sfx`, `_synth_stop`, `_synth_playing`, `_synth_note`, `_synth_volume`, `_synth_volume_music`,
+`_synth_volume_sfx` and `_synth_volume_voice`, with their arguments in R0 to R4; the player uses SPU channels 4 to 15 and 247 words of RAM at `V32SYNTH_RAM` (0x3F0000 unless defined first).
 A song costs 2 words a note instead of seconds of 44.1 kHz audio. The whole story, with the format: `docs/SYNTH.md`.
 
 ## 10. Separate assembly and linking: `-C` and `v32asld`

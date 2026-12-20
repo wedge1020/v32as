@@ -604,8 +604,8 @@ _frame:
 lisent v32lua, v32cc, v32c++ et V32BASIC), écrit à côté une onde en boucle par forme d'onde utilisée
 (`v32synth_square.wav` ...) et les ajoute aux sons de la cartouche comme `%sound`, inclut le lecteur une fois et place la
 banque avec une étiquette par nom : `_tunes_theme`, `_tunes_coin`, `_tunes_lead`. Les appels sont `_synth_update`,
-`_synth_play`, `_synth_sfx`, `_synth_stop`, `_synth_playing`, `_synth_note` et `_synth_volume`, avec leurs arguments dans
-R0 à R4 ; le lecteur utilise les canaux 4 à 15 du SPU et 243 mots de RAM à `V32SYNTH_RAM` (0x3F0000 sauf définition
+`_synth_play`, `_synth_sfx`, `_synth_stop`, `_synth_playing`, `_synth_note`, `_synth_volume`, `_synth_volume_music`,
+`_synth_volume_sfx` et `_synth_volume_voice`, avec leurs arguments dans R0 à R4 ; le lecteur utilise les canaux 4 à 15 du SPU et 247 mots de RAM à `V32SYNTH_RAM` (0x3F0000 sauf définition
 préalable). Un morceau coûte 2 mots par note au lieu de secondes d'audio à 44,1 kHz. Tout, avec le format :
 `docs/SYNTH.md` (en anglais).
 

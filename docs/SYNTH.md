@@ -46,7 +46,7 @@ where data goes. `NAME` is an identifier; one program may have several banks, ea
 assembly (`-C`) the sounds are not stored in the object, like `%sound`: give `%tone` in the source of the final run.
 
 The player uses SPU channels 4 to 15 (8 voices for music, 4 for effects); keep your own sounds on channels 0 to 3. It
-keeps 243 words of RAM at `V32SYNTH_RAM`, 0x3F0000 unless the program defines another address before the first `%tone`
+keeps 247 words of RAM at `V32SYNTH_RAM`, 0x3F0000 unless the program defines another address before the first `%tone`
 (`%define V32SYNTH_RAM 0x200000`). RAM starts at zero, which is the player's silent state, so nothing needs to be set up.
 
 ## Calls
@@ -62,7 +62,10 @@ Each is a `call`. Every register is kept except R0 where a result comes back.
 | `_synth_playing` | R0 = a cue, or 0 | R0 = 1 while a voice plays that cue (0: while any music voice plays), else 0 |
 | `_synth_note` | R0 voice 1..12, R1 instrument, R2 note, R3 frames, R4 volume | one note: `note` a MIDI number (60 = middle C; 0 releases the voice), `frames` how long before the release (0 = held), `volume` 0..15 |
 | `_synth_volume` | R0 = 0..15 | master volume (15 at the start) |
-| `_synth_init` | | every voice silent and the volume back to 15 (not needed at the start) |
+| `_synth_volume_music` | R0 = 0..15 | volume of music voices 1..8 (15 at the start) |
+| `_synth_volume_sfx` | R0 = 0..15 | volume of effect voices 9..12 (15 at the start) |
+| `_synth_volume_voice` | R0 = voice 1..12, R1 = 0..15 | one voice's own volume (15 at the start); other voice numbers are ignored |
+| `_synth_init` | | every voice silent and all volumes back to 15 (not needed at the start) |
 
 They are the C calls of `<v32synth.h>` in v32cc and v32c++, with the same names after the leading `_`. Nothing is checked
 at run time: R0 must be a label of a bank.
@@ -204,10 +207,13 @@ slide adds its rate every frame; the arpeggio steps every `arpspeed` frames.
 
 Linear ADSR in frames: attack from 0 to 1, decay to the sustain level,
 sustain until the note's gate ends, release to 0. Channel volume = level x
-instrument volume x note volume (`v`/15) x master volume, written every
-frame. A note-on is STOP, ASSIGN sound, set volume and speed, PLAY (a sound
-can only be assigned to a stopped channel, and PLAY takes the loop flag from
-the sound, so the player sets it before ASSIGN).
+instrument volume x note volume (`v`/15) x master volume x group volume x the
+voice's own volume, written every frame. All levels are 0..15 and start at 15.
+A change applies at the next `_synth_update`, also to notes already sounding.
+Level 0 is silent, not stopped: the voices keep stepping, and starting or
+stopping a cue changes no level. A note-on is STOP, ASSIGN sound, set volume
+and speed, PLAY (a sound can only be assigned to a stopped channel, and PLAY
+takes the loop flag from the sound, so the player sets it before ASSIGN).
 
 
 ## The player
@@ -233,10 +239,13 @@ slide adds its rate every frame; the arpeggio steps every `arpspeed` frames.
 
 Linear ADSR in frames: attack from 0 to 1, decay to the sustain level,
 sustain until the note's gate ends, release to 0. Channel volume = level x
-instrument volume x note volume (`v`/15) x master volume, written every
-frame. A note-on is STOP, ASSIGN sound, set volume and speed, PLAY (a sound
-can only be assigned to a stopped channel, and PLAY takes the loop flag from
-the sound, so the player sets it before ASSIGN).
+instrument volume x note volume (`v`/15) x master volume x group volume x the
+voice's own volume, written every frame. All levels are 0..15 and start at 15.
+A change applies at the next `_synth_update`, also to notes already sounding.
+Level 0 is silent, not stopped: the voices keep stepping, and starting or
+stopping a cue changes no level. A note-on is STOP, ASSIGN sound, set volume
+and speed, PLAY (a sound can only be assigned to a stopped channel, and PLAY
+takes the loop flag from the sound, so the player sets it before ASSIGN).
 
 
 ### Timing

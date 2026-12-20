@@ -7,6 +7,12 @@ README's "History and compatibility" section and the preprocessor phases 1 to 3 
 
 ## 20261220-dev: `--hex` (machine code in hexadecimal) and `--pack`
 
+- **V32SYNTH per-voice volume**: `_synth_volume_voice` takes R0 = voice 1..12 and R1 = level 0..15. The persistent gain
+  is multiplied by the master and music/SFX group volumes; invalid voices are ignored, zero mutes without stopping the
+  sequencer, and cue restarts preserve the level. `_synth_init` restores every voice to full volume. The state uses the
+  previously unused word 14 in each voice slot, so the player's allocation is unchanged; documents now give its actual
+  total as 247 words rather than the stale 243. `tests/tone/play.asm` assembles the new calls, and the C and assembly
+  players' independent mute/unmute traces were checked equal with `v32sim --spu-trace`.
 - **`--hex`**: `v32as --hex FILE.hex` reads 32-bit words written in hexadecimal, checks them as instructions and writes the VBIN
   (`FILE.vbin`), so a program can be written straight in machine code without another tool. A file named `*.hex` is read this way
   without the option; from STDIN give `--hex`. Words: up to eight hex digits, `0x` and `_` allowed, any number per line, `;` `#` `//`

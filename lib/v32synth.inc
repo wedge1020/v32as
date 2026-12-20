@@ -24,7 +24,7 @@
 ;                          which is the same state)
 ;
 ; Voices are SPU channels 4 to 15: 8 for music, 4 for sound effects; channels 0 to 3 stay free
-; for the program's own sounds. The player keeps 243 words of RAM at V32SYNTH_RAM (0x3F0000
+; for the program's own sounds. The player keeps 247 words of RAM at V32SYNTH_RAM (0x3F0000
 ; unless the program defines it before the first %tone).
 ;
 %includeonce
@@ -45,8 +45,8 @@
 ; Voice words: 0 next event (0: no track)  1 track end  2 loop point (0: none)  3 frames to the
 ; next event  4 frames to the release (0: none)  5 instrument record  6 note  7 event volume (f)
 ; 8 stage (0 off 1 attack 2 decay 3 sustain 4 release)  9 frames in the stage  10 level (f)
-; 11 level at the release (f)  12 frames since the note-on  13 slide so far (f)  15 owner (the
-; cue it plays; 0: none).  The channel is 4 + the voice number, passed in R2.
+; 11 level at the release (f)  12 frames since the note-on  13 slide so far (f)  14 voice volume
+; (15 - level)  15 owner (the cue it plays; 0: none).  The channel is 4 + the voice number, passed in R2.
 
 ;-------------------------------------------------------------------------------------------------
 ; _synth_update: one frame of every voice
@@ -398,6 +398,12 @@ _v32synth_voice_speed:
     iadd  R9, V32SYNTH_MUSICF
     mov   R9, [R9]
     fmul  R8, R9
+    mov   R9, [R1+14]
+    mov   R10, 15
+    isub  R10, R9
+    cif   R10
+    fdiv  R10, 15.0
+    fmul  R8, R10
     out   SPU_SelectedChannel, R2
     out   SPU_ChannelSpeed, R7
     out   SPU_ChannelVolume, R8
@@ -698,6 +704,29 @@ _synth_volume_sfx:
     pop   R1
     pop   R0
     ret
+_synth_volume_voice:
+    push  R0
+    push  R1
+    push  R2
+    mov   R2, R0
+    ilt   R2, 1
+    jt    R2, _v32synth_volume_voice_done
+    mov   R2, R0
+    igt   R2, 12
+    jt    R2, _v32synth_volume_voice_done
+    imax  R1, 0
+    imin  R1, 15
+    mov   R2, 15
+    isub  R2, R1
+    isub  R0, 1
+    imul  R0, 20
+    iadd  R0, V32SYNTH_SLOTS
+    mov   [R0+14], R2
+_v32synth_volume_voice_done:
+    pop   R2
+    pop   R1
+    pop   R0
+    ret
 
 ;-------------------------------------------------------------------------------------------------
 ; _synth_init: every voice silent, the volume back to 15
@@ -711,6 +740,8 @@ _synth_init:
     mov   R2, 4
 _v32synth_init_voice:
     call  _v32synth_silence
+    mov   R8, 0
+    mov   [R1+14], R8
     iadd  R1, 20
     iadd  R2, 1
     mov   R3, R2

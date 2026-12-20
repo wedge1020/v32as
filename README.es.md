@@ -871,7 +871,7 @@ con una etiqueta por nombre (`_NAME_theme`, `_NAME_lead`). Ponlo después del c�
 %tone tunes "chiptune.tone"
 ```
 
-El reproductor usa los canales 4 a 15 de la SPU y 243 palabras de RAM en `V32SYNTH_RAM` (0x3F0000 salvo que el programa
+El reproductor usa los canales 4 a 15 de la SPU y 247 palabras de RAM en `V32SYNTH_RAM` (0x3F0000 salvo que el programa
 lo defina antes), conserva todos los registros menos R0 y suena igual, muestra a muestra, que el reproductor en C de
 v32cc. Consulta [`docs/SYNTH.md`](docs/SYNTH.md) (en inglés).
 

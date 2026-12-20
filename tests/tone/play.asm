@@ -3,6 +3,7 @@
 %sound SND_OWN "own.wav"
 
 _main:
+    call  _synth_init
     mov   R0, _t_tune
     call  _synth_play
     mov   R0, _t_coin
@@ -17,6 +18,12 @@ _main:
     call  _synth_volume
     mov   R0, 0
     call  _synth_playing
+    mov   R0, 1
+    mov   R1, 0
+    call  _synth_volume_voice
+    mov   R0, 1
+    mov   R1, 15
+    call  _synth_volume_voice
 _loop:
     call  _synth_update
     wait
