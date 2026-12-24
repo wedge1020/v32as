@@ -39,7 +39,9 @@ OBJ      = $(addprefix $(BUILD)/,parser.tab.o lexer.o asm.o tables.o heapstat.o 
 
 READLINE ?= auto
 ifeq ($(READLINE),auto)
-  HAVE_RL := $(shell echo '\#include <readline/readline.h>' | $(CC) -E - >/dev/null 2>&1 && echo 1)
+  # through a variable: since GNU make 4.3 a \# inside $(shell) keeps its backslash, and the test always said yes
+  HASH := \#
+  HAVE_RL := $(shell echo '$(HASH)include <readline/readline.h>' | $(CC) -E - >/dev/null 2>&1 && echo 1)
 else
   HAVE_RL := $(filter 1,$(READLINE))
 endif

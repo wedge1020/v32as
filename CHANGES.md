@@ -13,6 +13,8 @@ README's "History and compatibility" section and the preprocessor phases 1 to 3 
   `-MD` (so the generated `Makefile` rebuilds when the map changes). Errors at the directive's line; flipped tiles warn.
   New: `src/tmx.c`, `inc/tmx.h` (the reader shared by the v32 tools), in the Makefile, CMakeLists.txt and the release workflow.
   Tests: `tests/tilemap_tests.sh` (run by `make test` and ctest).
+- **Fix: `make` without readline's headers stopped** (`readline/readline.h: No such file`) with GNU make 4.3 or later: the test for
+  them always said yes. v32as is built without its interactive line editing there now, as with `READLINE=0`.
 - Documents: README (en, es, fr), `docs/USAGE*.md`, `v32as(1)` (en, es, fr), `v32as-language(7)`, `--help`.
 
 ## 20261220-dev: `--hex` (machine code in hexadecimal) and `--pack`
