@@ -69,6 +69,7 @@ añadidos. En términos generales:
   * [Preprocesador](#preprocesador)
   * [Código máquina en hexadecimal: `--hex`](#código-máquina-en-hexadecimal---hex)
   * [Definición del cartucho y scripts de construcción](#definición-del-cartucho-y-scripts-de-construcción)
+  * [Mapas de tiles: `%tilemap`](#mapas-de-tiles-tilemap)
   * [Música: `%tone`](#música-tone-v32synth)
   * [Registros internos](#registros-internos-extensión)
   * [Verificación](#verificación)
@@ -218,7 +219,7 @@ texto completo.
 - `--symbols FILE` escribe `address,name,kind` por etiqueta, ordenado por dirección; tipo `F` (sigue código), `D` (siguen datos, o nada).
   `--symbols-all` añade las etiquetas locales al archivo como `function.local`, cada `%define global_NAME number` como tipo `V`, y cada `DATASYM+N` a la que
   el programa hace referencia (consulta `datasym`) como `N,DATASYM+N,V`: el desplazamiento en la columna de dirección. No disponible con `-C` (usa `v32asld --symbols`), `-E` ni `-i`.
-- `-MD`, `-MMD`, `-MP`, `-MF FILE`, `-MT TARGET` escriben los fuentes, los archivos de `%include` y los archivos de `datafile` leídos, como una regla de Makefile (archivo
+- `-MD`, `-MMD`, `-MP`, `-MF FILE`, `-MT TARGET` escriben los fuentes, los archivos de `%include`, los de `datafile` y los mapas de `%tilemap` leídos, como una regla de Makefile (archivo
   por defecto: el nombre de la salida con `.d`). `-MF` y `-MT` implican `-MD`; `-MP` añade una regla vacía por cada dependencia que no sea un fuente nombrado.
 
 ### Preprocesador
@@ -612,6 +613,7 @@ oficial lo deja pasar; `--standard` también, con una advertencia).
 - **`%title`, `%version`, `%texture`, `%sound`**: la definición de ROM, para `--rom-xml` y `--build-scripts`; consulta
   [Definición del cartucho y scripts de construcción](#definición-del-cartucho-y-scripts-de-construcción).
 - **`%tone NAME "file.tone"`**: un banco de tonos V32SYNTH y su reproductor; consulta [Música: `%tone`](#música-tone-v32synth).
+- **`%tilemap _NAME "level.tmx" ["Layer"]`**: una capa de un mapa de Tiled como datos y constantes; consulta [Mapas de tiles: `%tilemap`](#mapas-de-tiles-tilemap).
 - **`%idefine`, `%xdefine`, `%ixdefine`**: una definición que no distingue mayúsculas de minúsculas; una definición cuyo valor se expande
   ahora en lugar de donde se usa; ambas cosas.
 
@@ -854,6 +856,30 @@ make
 make NO_OPT=1
 MEDIACONV=/opt/v32/MEDIAtoVIRCON ./Make.sh
 ```
+
+## Mapas de tiles: `%tilemap`
+
+`%tilemap _NAME "level.tmx" ["Layer"]` (una extensión) pone en el programa una capa de un mapa dibujado en Tiled, sin
+paso de conversión: la etiqueta `_NAME:` y a continuación los tiles como datos `integer`, fila por fila, la de arriba
+primero, en ese lugar. Los números son los de `tiled2vircon`: el id del tile menos el primer id del mapa; un hueco vacío y
+el tile 0 valen 0. Además define `_NAME_WIDTH` y `_NAME_HEIGHT` (el tamaño del mapa en tiles) y `_NAME_TILE_WIDTH` y
+`_NAME_TILE_HEIGHT` (el tamaño de un tile en píxeles). El nombre es una etiqueta, así que empieza por un guion bajo.
+
+```
+    jmp  _main
+%tilemap _level "level.tmx"             ; la primera capa de tiles
+%tilemap _walls "level.tmx" "Walls"     ; una capa por su nombre
+_main:
+    mov  R0, _level                     ; la dirección de los tiles
+    mov  R1, _level_WIDTH               ; tiles en una fila
+```
+
+Los tiles son datos: pon la directiva donde el programa no llegue a ejecutarlos. Las cuatro constantes son definiciones:
+se conocen a partir de la línea de `%tilemap`, así que un programa que las usa lleva la directiva antes de ese código,
+detrás de un `jmp` como aquí. Sin nombre de capa se toma la primera capa de tiles. El archivo se busca como el de un
+`datafile` (junto al fuente, en los directorios de `-I`, en el directorio actual) y `-MD` lo incluye. Los datos de la capa
+pueden ser CSV, Base64 (sin comprimir, zlib o gzip) o XML; los mapas infinitos y zstd se rechazan. Los tiles volteados o
+girados pierden esas marcas, con un aviso.
 
 ## Música: `%tone` (V32SYNTH)
 

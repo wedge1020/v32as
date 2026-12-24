@@ -364,7 +364,7 @@ Things to know:
 * Command-line definitions: `-DDEBUG`, `-DLEVEL=3`, `-UDEBUG`. A `%define`
   of the same name in the source warns and wins, unless you write
   `-D!LEVEL=3`.
-* `-MD -MP` writes a Makefile rule listing the `%include` and `datafile`
+* `-MD -MP` writes a Makefile rule listing the `%include`, `datafile` and `%tilemap`
   files, for build systems (`def.d` for `def.asm`).
 
 ---
@@ -593,6 +593,22 @@ the bank with a label per name: `_tunes_theme`, `_tunes_coin`, `_tunes_lead`. Th
 `_synth_play`, `_synth_sfx`, `_synth_stop`, `_synth_playing`, `_synth_note`, `_synth_volume`, `_synth_volume_music`,
 `_synth_volume_sfx` and `_synth_volume_voice`, with their arguments in R0 to R4; the player uses SPU channels 4 to 15 and 247 words of RAM at `V32SYNTH_RAM` (0x3F0000 unless defined first).
 A song costs 2 words a note instead of seconds of 44.1 kHz audio. The whole story, with the format: `docs/SYNTH.md`.
+
+### Tile maps: `%tilemap`
+
+```
+    jmp  _main
+%tilemap _level "level.tmx"             ; the first tile layer
+%tilemap _walls "level.tmx" "Walls"     ; a layer by its name
+_main:
+    mov  R0, _level                     ; the address of the tiles
+    mov  R1, _level_WIDTH               ; tiles in a row
+```
+
+`%tilemap _NAME "level.tmx" ["Layer"]` reads a map drawn in Tiled: the label `_NAME:`, then the tiles as `integer` data,
+row by row, numbered as `tiled2vircon` numbers them, and the constants `_NAME_WIDTH`, `_NAME_HEIGHT`, `_NAME_TILE_WIDTH`
+and `_NAME_TILE_HEIGHT`, known from that line on. It is data, so put it where the program does not run into it. The map is
+looked for as a `datafile` is, and `-MD` lists it: there is nothing to convert when building.
 
 ## 10. Separate assembly and linking: `-C` and `v32asld`
 

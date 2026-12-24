@@ -210,6 +210,7 @@ set(V32AS_CORE_SRC
     src/buildscript.c
     src/ppexpr.c
     src/v32synth.c
+    src/tmx.c
     src/hexin.c
     src/main.c)
 file(GLOB V32AS_HEADERS "${CMAKE_CURRENT_SOURCE_DIR}/inc/*.h")
@@ -388,6 +389,10 @@ if(BUILD_TESTING)
                  COMMAND "${V32AS_SH}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/hex_tests.sh"
                          "$<TARGET_FILE:v32as>")
         set_tests_properties(hex_tests PROPERTIES FAIL_REGULAR_EXPRESSION "FAIL")
+        add_test(NAME tilemap_tests
+                 COMMAND "${V32AS_SH}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/tilemap_tests.sh"
+                         "$<TARGET_FILE:v32as>")
+        set_tests_properties(tilemap_tests PROPERTIES FAIL_REGULAR_EXPRESSION "FAIL")
         add_test(NAME mancheck
                  COMMAND "${V32AS_SH}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/mancheck.sh"
                          ${V32AS_MAN1} ${V32AS_MAN3} ${V32AS_MAN7})

@@ -175,7 +175,7 @@ static void  usage (FILE *fp)
            "                       source warns and wins, unless written -D!NAME=VALUE (or\n"
            "                       --force-define), when the command line wins\n"
            "  -U, --undef=NAME     remove a predefined symbol (in command line order)\n"
-           "  -I, --include=DIR    add DIR to the %include and datafile search path\n"
+           "  -I, --include=DIR    add DIR to the %include, datafile and %tilemap search path\n"
            "  -E, --preprocess     only run the preprocessor and print the result\n"
            "  -P                   with -E: omit the '# LINE \"FILE\"' markers\n"
            "      --keep-locals    with -E: leave the file-local .labels as written (not\n"

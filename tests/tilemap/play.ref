@@ -1,0 +1,17 @@
+    jmp _main
+_ground:
+    integer 0, 1, 2, 3
+    integer 4, 0, 0, 7
+    integer 8, 8, 8, 8
+_walls:
+    integer 0, 0, 0, 0
+    integer 0, 5, 5, 0
+    integer 6, 6, 6, 6
+_main:
+    mov R0, 4
+    imul R0, 3
+    mov R1, 16
+    mov R2, 8
+    mov R3, _ground
+    mov R4, _walls
+    hlt

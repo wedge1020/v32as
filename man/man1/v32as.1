@@ -1,4 +1,4 @@
-.TH V32AS 1 "2026-12-20" "v32as 20261220-dev" "Vircon32 assembler manual"
+.TH V32AS 1 "2026-12-24" "v32as 20261224-dev" "Vircon32 assembler manual"
 .SH NAME
 v32as \- assembler for the Vircon32 console
 .SH SYNOPSIS
@@ -370,7 +370,9 @@ Write the files read (the sources,
 .B %include
 files and
 .B datafile
-files) as a Makefile rule, in the output name with
+files and
+.B %tilemap
+maps) as a Makefile rule, in the output name with
 .I .d
 in place of the extension unless
 .B \-MF
@@ -417,7 +419,7 @@ to the search path of
 of
 .BR "%include \(dqname\(dq" " (after the including file's directory)"
 and of
-.BR datafile .
+.BR datafile " and " %tilemap .
 May be repeated. After these (and not with
 .BR \-\-standard )
 v32as also searches the directory the macro libraries were installed in and, next to

@@ -609,6 +609,23 @@ banque avec une étiquette par nom : `_tunes_theme`, `_tunes_coin`, `_tunes_lead
 préalable). Un morceau coûte 2 mots par note au lieu de secondes d'audio à 44,1 kHz. Tout, avec le format :
 `docs/SYNTH.md` (en anglais).
 
+### Cartes de tuiles : `%tilemap`
+
+```
+    jmp  _main
+%tilemap _level "level.tmx"             ; la première couche de tuiles
+%tilemap _walls "level.tmx" "Walls"     ; une couche par son nom
+_main:
+    mov  R0, _level                     ; l'adresse des tuiles
+    mov  R1, _level_WIDTH               ; tuiles par rangée
+```
+
+`%tilemap _NAME "level.tmx" ["Layer"]` lit une carte dessinée dans Tiled : l'étiquette `_NAME:`, puis les tuiles en données
+`integer`, rangée par rangée, numérotées comme le fait `tiled2vircon`, et les constantes `_NAME_WIDTH`, `_NAME_HEIGHT`,
+`_NAME_TILE_WIDTH` et `_NAME_TILE_HEIGHT`, connues à partir de cette ligne. Ce sont des données : placez la directive là où
+le programme ne les exécute pas. La carte est cherchée comme le fichier d'un `datafile` et `-MD` la liste : à la
+construction, il n'y a rien à convertir.
+
 ## 10. Assemblage et édition de liens séparés : `-C` et `v32asld`
 
 Assemblez chaque fichier en un objet relogeable, puis liez :

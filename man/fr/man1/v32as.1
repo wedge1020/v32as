@@ -1,5 +1,5 @@
 '\" -*- coding: UTF-8 -*-
-.TH V32AS 1 "20 décembre 2026" "v32as 20261220-dev" "Manuel de l'assembleur Vircon32"
+.TH V32AS 1 "24 décembre 2026" "v32as 20261224-dev" "Manuel de l'assembleur Vircon32"
 .SH NOM
 v32as \- assembleur pour la console Vircon32
 .SH SYNOPSIS
@@ -376,7 +376,9 @@ et les mots utilisés, libres et dans le plus grand trou après le préprocessag
 Écrit les fichiers lus (les sources, les fichiers
 .B %include
 et les fichiers
-.B datafile )
+.BR datafile ,
+les cartes de
+.B %tilemap )
 sous forme de règle de Makefile, dans le nom de la sortie avec
 .I .d
 à la place de l'extension, sauf si
@@ -424,7 +426,7 @@ au chemin de recherche de
 de
 .BR "%include \(dqnom\(dq" " (après le répertoire du fichier qui inclut)"
 et de
-.BR datafile .
+.BR datafile " et " %tilemap .
 Peut être répété. Après ceux\-ci (et pas avec
 .BR \-\-standard )
 v32as cherche aussi dans le répertoire où les bibliothèques de macros ont été installées et, à côté de

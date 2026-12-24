@@ -64,6 +64,7 @@ qu'ajouts. De façon générale :
   * [Préprocesseur](#préprocesseur)
   * [Code machine en hexadécimal : `--hex`](#code-machine-en-hexadécimal----hex)
   * [Définition de la cartouche et scripts de construction](#définition-de-la-cartouche-et-scripts-de-construction)
+  * [Cartes de tuiles : `%tilemap`](#cartes-de-tuiles--tilemap)
   * [Musique : `%tone`](#musique--tone-v32synth)
   * [Registres internes](#registres-internes-extension)
   * [Vérification](#vérification)
@@ -763,6 +764,7 @@ avertissement).
   `--rom-xml` et `--build-scripts` ; voir [Définition de la cartouche et
   scripts de construction](#définition-de-la-cartouche-et-scripts-de-construction).
 - **`%tone NAME "file.tone"`** : une banque de sons V32SYNTH et son lecteur ; voir [Musique : `%tone`](#musique--tone-v32synth).
+- **`%tilemap _NAME "level.tmx" ["Layer"]`** : une couche d'une carte Tiled en données et constantes ; voir [Cartes de tuiles : `%tilemap`](#cartes-de-tuiles--tilemap).
 - **`%idefine`, `%xdefine`, `%ixdefine`** : un define insensible à la casse ;
   un define dont la valeur est développée tout de suite plutôt que là où il
   est utilisé ; les deux.
@@ -1048,6 +1050,31 @@ make
 make NO_OPT=1
 MEDIACONV=/opt/v32/MEDIAtoVIRCON ./Make.sh
 ```
+
+## Cartes de tuiles : `%tilemap`
+
+`%tilemap _NAME "level.tmx" ["Layer"]` (une extension) met dans le programme une couche d'une carte dessinée dans Tiled,
+sans étape de conversion : l'étiquette `_NAME:` puis les tuiles en données `integer`, rangée par rangée, celle du haut en
+premier, à cet endroit. Les nombres sont ceux de `tiled2vircon` : l'identifiant de la tuile moins le premier identifiant de
+la carte ; une case vide et la tuile 0 valent 0. La directive définit aussi `_NAME_WIDTH` et `_NAME_HEIGHT` (la taille de la
+carte en tuiles) et `_NAME_TILE_WIDTH` et `_NAME_TILE_HEIGHT` (la taille d'une tuile en pixels). Le nom est une étiquette,
+il commence donc par un tiret bas.
+
+```
+    jmp  _main
+%tilemap _level "level.tmx"             ; la première couche de tuiles
+%tilemap _walls "level.tmx" "Walls"     ; une couche par son nom
+_main:
+    mov  R0, _level                     ; l'adresse des tuiles
+    mov  R1, _level_WIDTH               ; tuiles par rangée
+```
+
+Les tuiles sont des données : placez la directive là où le programme ne les exécute pas. Les quatre constantes sont des
+définitions : elles sont connues à partir de la ligne `%tilemap`, un programme qui les utilise met donc la directive avant
+ce code, derrière un `jmp` comme ici. Sans nom de couche, c'est la première couche de tuiles qui est prise. Le fichier est
+cherché comme celui d'un `datafile` (à côté du source, dans les répertoires de `-I`, dans le répertoire courant) et `-MD`
+le liste. Les données de la couche peuvent être en CSV, en Base64 (brut, zlib ou gzip) ou en XML ; les cartes infinies et
+zstd sont refusés. Les tuiles retournées ou tournées perdent ces marques, avec un avertissement.
 
 ## Musique : `%tone` (V32SYNTH)
 

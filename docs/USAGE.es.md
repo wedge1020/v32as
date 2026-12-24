@@ -617,6 +617,22 @@ el banco con una etiqueta por nombre: `_tunes_theme`, `_tunes_coin`, `_tunes_lea
 defina antes). Una canción ocupa 2 palabras por nota en lugar de segundos de audio a 44,1 kHz. Todo, con el formato:
 `docs/SYNTH.md` (en inglés).
 
+### Mapas de tiles: `%tilemap`
+
+```
+    jmp  _main
+%tilemap _level "level.tmx"             ; la primera capa de tiles
+%tilemap _walls "level.tmx" "Walls"     ; una capa por su nombre
+_main:
+    mov  R0, _level                     ; la dirección de los tiles
+    mov  R1, _level_WIDTH               ; tiles en una fila
+```
+
+`%tilemap _NAME "level.tmx" ["Layer"]` lee un mapa dibujado en Tiled: la etiqueta `_NAME:`, después los tiles como datos
+`integer`, fila por fila, numerados como los numera `tiled2vircon`, y las constantes `_NAME_WIDTH`, `_NAME_HEIGHT`,
+`_NAME_TILE_WIDTH` y `_NAME_TILE_HEIGHT`, conocidas a partir de esa línea. Son datos: ponlo donde el programa no llegue a
+ejecutarlos. El mapa se busca como el archivo de un `datafile` y `-MD` lo incluye: al construir no hay nada que convertir.
+
 ## 10. Ensamblado y enlazado por separado: `-C` y `v32asld`
 
 Ensambla cada archivo en un objeto reubicable y luego enlaza:

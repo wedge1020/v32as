@@ -62,6 +62,7 @@ level:
   * [Preprocessor](#preprocessor)
   * [Machine code in hexadecimal: `--hex`](#machine-code-in-hexadecimal---hex)
   * [Cartridge definition and build scripts](#cartridge-definition-and-build-scripts)
+  * [Tile maps: `%tilemap`](#tile-maps-tilemap)
   * [Music: `%tone`](#music-tone-v32synth)
   * [Internal registers](#internal-registers-extension)
   * [Verification](#verification)
@@ -217,7 +218,7 @@ same list in short form; the manual page `v32as(1)` has the full text.
   A `%define` of a `-D` name warns (the file still wins); `-D!NAME=VALUE` or `--force-define NAME=VALUE` makes the command line win.
   A `%define` that changes a macro's value warns too (`-Wredefine`, on by default; `-Wno-redefine`, `-w` and `--standard` silence it). `-Wno-redefine` does
   not silence the warning about a `-D` name; `-w` does.
-- `-I, --include DIR` adds DIR to the search path of `%include` and `datafile` (may be repeated).
+- `-I, --include DIR` adds DIR to the search path of `%include`, `datafile` and `%tilemap` (may be repeated).
 - `-E, --preprocess` prints the preprocessed source with `# LINE "FILE"` markers; `-P` (with `-E`) leaves the markers out. `--keep-locals`
   (with `-E`) leaves the file-local `.labels` as written, instead of renaming `.loop` under `__function_f:` to `__function_f__loop`; the
   text assembles to the same program (the `.labels` are checked all the same). The generated `Make.sh` uses it, see below.
@@ -593,6 +594,7 @@ unterminated  block  is  an  error  (the  official  tool  lets  it  pass;
 - **`%title`, `%version`, `%texture`, `%sound`**: the ROM definition, for `--rom-xml` and `--build-scripts`; see
   [Cartridge definition and build scripts](#cartridge-definition-and-build-scripts).
 - **`%tone NAME "file.tone"`**: a V32SYNTH tone bank and its player; see [Music: `%tone`](#music-tone-v32synth).
+- **`%tilemap _NAME "level.tmx" ["Layer"]`**: a layer of a Tiled map as data and constants; see [Tile maps: `%tilemap`](#tile-maps-tilemap).
 - **`%idefine`, `%xdefine`, `%ixdefine`**: a case-insensitive define; a define whose value is expanded
   now rather than where it is used; both.
 
@@ -836,6 +838,29 @@ make
 make NO_OPT=1
 MEDIACONV=/opt/v32/MEDIAtoVIRCON ./Make.sh
 ```
+
+## Tile maps: `%tilemap`
+
+`%tilemap _NAME "level.tmx" ["Layer"]` (an extension) puts a layer of a map drawn in Tiled into the program, with no
+conversion step: the label `_NAME:` and then the tiles as `integer` data, row by row, top row first, in place. The numbers
+are those of `tiled2vircon`: the tile's id minus the map's first id; an empty place and tile 0 are both 0. It also defines
+`_NAME_WIDTH` and `_NAME_HEIGHT` (the map's size in tiles) and `_NAME_TILE_WIDTH` and `_NAME_TILE_HEIGHT` (a tile's size in
+pixels). The name is a label, so it starts with an underscore.
+
+```
+    jmp  _main
+%tilemap _level "level.tmx"             ; the first tile layer
+%tilemap _walls "level.tmx" "Walls"     ; a layer by its name
+_main:
+    mov  R0, _level                     ; the address of the tiles
+    mov  R1, _level_WIDTH               ; tiles in a row
+```
+
+The tiles are data, so put the directive where the program does not run into them. The four constants are defines: they
+are known from the `%tilemap` line on, so a program that uses them has the directive above that code, behind a `jmp` as
+here. Without a layer name the map's first tile layer is taken. The file is looked for as a `datafile` is (beside the
+source file, the `-I` directories, the current directory), and `-MD` lists it. Layer data may be CSV, Base64 (plain, zlib or
+gzip) or XML; infinite maps and zstd are refused. Flipped or turned tiles lose those marks, with a warning.
 
 ## Music: `%tone` (V32SYNTH)
 

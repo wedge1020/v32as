@@ -35,6 +35,7 @@
 #include "v32as.h"
 #include "portable.h"
 #include "v32synth.h"
+#include "tmx.h"
 #include "ppexpr.h"
 
 #define  MAX_INCLUDE_DEPTH   20             // same limit as the stock assembler
@@ -373,6 +374,11 @@ struct pp
     size_t     nrom_res[2];
     size_t     caprom_res[2];
 
+    // %tilemap: the names given so far (each only once), and set while its lines go out (their columns are not the source's)
+    char     **maps;
+    size_t     nmaps;
+    int        generated;
+
     // multi-line macros, %rep
     smacro_t  *smtab[HASH_SIZE];
     smacro_t  *dead_macros;         // %unmacro'd while still running: freed at the end of the run
@@ -707,6 +713,12 @@ void  pp_free (pp_t *p)
         free (p -> rom_res[i]);
     }
 
+    for (i = 0; i < (int) p -> nmaps; i++)
+    {
+        free (p -> maps[i]);
+    }
+
+    free (p -> maps);
     free (p -> rom_title);
     free (p -> rom_version);
     free (p -> locals);
@@ -2512,7 +2524,7 @@ static void  emit_line (pp_t *p, frame_t *f, const char *s, size_t n)
 
         where.file     = f -> name;
         where.line     = f -> line;
-        where.expanded = changed || p -> nctx > 0;
+        where.expanded = changed || p -> nctx > 0 || p -> generated;
         where.notes    = notes_now (p);
         p -> nsunk++;
         p -> sink (p -> sink_ud, b.s != NULL ? b.s : "", b.len, &where);
@@ -2521,7 +2533,7 @@ static void  emit_line (pp_t *p, frame_t *f, const char *s, size_t n)
     {
         buf_put (&p -> out, b.s, b.len);
         buf_put (&p -> out, "\n", 1);
-        map_push (p, f -> name, f -> line, changed || p -> nctx > 0, notes_now (p));
+        map_push (p, f -> name, f -> line, changed || p -> nctx > 0 || p -> generated, notes_now (p));
     }
 
     free (b.s);
@@ -5574,6 +5586,179 @@ static void  do_tone_directive (pp_t *p, frame_t *f, const char *s, size_t n, si
     free (found);
 }
 
+////////////////////////////////////////////////////////////////////////////////////////
+//
+// %tilemap _NAME "level.tmx" ["Layer"]: a layer of a Tiled map (the first tile layer when none is named)
+//
+// NAME_WIDTH, NAME_HEIGHT (tiles), NAME_TILE_WIDTH and NAME_TILE_HEIGHT (pixels) are defined as %define
+// would (from this line on); then, in place, the label `NAME:` and one `integer` line per row of tiles. The numbers are those
+// of tiled2vircon (tmx.c reads the map). It is data, so it goes where data goes (after the code).
+//
+static void  tilemap_define (pp_t *p, const char *id, const char *suffix, int value)
+{
+    size_t  len  = strlen (id) + strlen (suffix) + 24;
+    char   *line = xrealloc (NULL, len);
+
+    snprintf (line, len, "%s_%s %d", id, suffix, value);
+    do_define (p, line, strlen (line), 0, 0, 0);
+    free (line);
+}
+
+static void  tilemap_emit (pp_t *p, frame_t *f, const char *id, const TmxLayer *map)
+{
+    size_t  len = strlen (id) + 2;
+    char   *line = xrealloc (NULL, len);
+    int     x, y;
+
+    p -> generated = 1;
+    snprintf (line, len, "%s:", id);
+    emit_line (p, f, line, len - 1);
+    free (line);
+
+    for (y = 0; y < map -> height; y++)
+    {
+        buf_t  b = { 0 };
+
+        buf_puts (&b, "    integer ");
+
+        for (x = 0; x < map -> width; x++)
+        {
+            char  num[24];
+
+            snprintf (num, sizeof (num), "%s%u", x ? ", " : "", map -> tiles[(size_t) y * (size_t) map -> width + (size_t) x]);
+            buf_puts (&b, num);
+        }
+
+        emit_line (p, f, b.s, b.len);
+        free (b.s);
+    }
+
+    p -> generated = 0;
+}
+
+static void  do_tilemap_directive (pp_t *p, frame_t *f, const char *s, size_t n, size_t j, size_t dstart)
+{
+    static const char  *usage = "(expected %tilemap _NAME \"level.tmx\" [\"Layer\"])";
+    char               *id;
+    char               *hint;
+    char               *layer = NULL;
+    char               *found;
+    char                err[512];
+    TmxLayer            map;
+    size_t              k = skip_ws (s, n, j);
+    size_t              i;
+
+    if (k >= n || !is_ident_start ((unsigned char) s[k]))
+    {
+        pp_error (p, (int) k + 1, "expected the map's name %s", usage);
+        return;
+    }
+
+    id   = expect_ident (p, s, n, &j, "expected the map's name");
+    hint = expect_string (p, s, n, &j, "the file name of the map is missing");
+    k    = skip_ws (s, n, j);
+
+    if (hint != NULL && !at_eol (s, n, k))
+    {
+        layer = expect_string (p, s, n, &j, "expected the layer's name");
+
+        if (layer == NULL)
+        {
+            free (id);
+            free (hint);
+            return;
+        }
+    }
+
+    if (hint == NULL || !expect_eol (p, s, n, j))
+    {
+        free (id);
+        free (hint);
+        free (layer);
+        return;
+    }
+
+    if (id[0] != '_' || id[1] == 0)
+    {
+        pp_error (p, (int) dstart + 1, "'%s' cannot name a tile map: the name is a label, so it starts with an underscore (_%s)", id, id);
+        free (id);
+        free (hint);
+        free (layer);
+        return;
+    }
+
+    for (i = 0; i < p -> nmaps; i++)
+    {
+        if (strcmp (p -> maps[i], id) == 0)
+        {
+            pp_error (p, (int) dstart + 1, "there is already a %%tilemap named '%s'", id);
+            free (id);
+            free (hint);
+            free (layer);
+            return;
+        }
+    }
+
+    p -> maps = xrealloc (p -> maps, (p -> nmaps + 1) * sizeof (char *));
+    p -> maps[p -> nmaps++] = xstrndup (id, strlen (id));
+
+    // the file is looked up as datafile does: the source's directory, the -I directories, the current directory
+    found = rom_find (p, f, hint);
+
+    if (found == NULL)
+    {
+        FILE  *fp = fopen (hint, "rb");
+
+        if (fp != NULL)
+        {
+            fclose (fp);
+            found = xstrndup (hint, strlen (hint));
+        }
+    }
+
+    if (found == NULL)
+    {
+        pp_error (p, (int) dstart + 1, "cannot find the map file \"%s\" (next to %s, in the -I directories or in the current directory)",
+                  hint, f -> name);
+    }
+    else
+    {
+        dep_add (p, found);
+
+        if (tmx_read (found, layer, &map, err, sizeof (err)) != 0)
+        {
+            if (strstr (err, found) != NULL)
+            {
+                pp_error (p, (int) dstart + 1, "%s", err);
+            }
+            else
+            {
+                pp_error (p, (int) dstart + 1, "\"%s\": %s", found, err);
+            }
+        }
+        else
+        {
+            if (map.flipped > 0)
+            {
+                pp_warning_at (p, f -> line, (int) dstart + 1, "\"%s\": flip marks dropped; %d tile(s) are flipped or turned",
+                               found, map.flipped);
+            }
+
+            tilemap_define (p, id, "WIDTH", map.width);
+            tilemap_define (p, id, "HEIGHT", map.height);
+            tilemap_define (p, id, "TILE_WIDTH", map.tile_width);
+            tilemap_define (p, id, "TILE_HEIGHT", map.tile_height);
+            tilemap_emit (p, f, id, &map);
+            tmx_free (&map);
+        }
+    }
+
+    free (found);
+    free (id);
+    free (hint);
+    free (layer);
+}
+
 static void  directive (pp_t *p, frame_t *f, const char *s, size_t n, size_t dstart)
 {
     size_t  i = skip_ws (s, n, dstart + 1);
@@ -5983,6 +6168,10 @@ static void  directive (pp_t *p, frame_t *f, const char *s, size_t n, size_t dst
     else if (!p -> standard && dir_is (p, name, "tone"))
     {
         do_tone_directive (p, f, s, n, j, dstart);
+    }
+    else if (!p -> standard && dir_is (p, name, "tilemap"))
+    {
+        do_tilemap_directive (p, f, s, n, j, dstart);
     }
     else if (!p -> standard && dir_is (p, name, "push"))
     {

@@ -1,4 +1,4 @@
-.TH V32AS-LANGUAGE 7 "2026-12-20" "v32as 20261220-dev" "Vircon32 assembler manual"
+.TH V32AS-LANGUAGE 7 "2026-12-24" "v32as 20261224-dev" "Vircon32 assembler manual"
 .SH NAME
 v32as\-language \- summary of the assembly language and preprocessor accepted by v32as
 .SH DESCRIPTION
@@ -350,6 +350,35 @@ and
 .B %version
 win.
 .TP
+.B "%tilemap _NAME \(dqlevel.tmx\(dq [\(dqLayer\(dq]"
+A layer of a map drawn in Tiled, the first tile layer when none is named.
+The label
+.IB _NAME :
+and the tiles, in
+.B integer
+lines, row by row, are placed where the directive is, numbered as
+.B tiled2vircon
+numbers them (the id minus the map's first id; an empty place and tile 0 are both 0).
+.IB _NAME _WIDTH
+and
+.IB _NAME _HEIGHT
+(tiles),
+.IB _NAME _TILE_WIDTH
+and
+.IB _NAME _TILE_HEIGHT
+(pixels) are defined as
+.B %define
+would, so they are known from that line on.
+The name is a label and starts with an underscore.
+The tiles are data: the program must not run into them.
+The file is looked for as a
+.B datafile
+is, and
+.B \-MD
+lists it.
+CSV, Base64 (plain, zlib, gzip) and XML layer data are read; infinite maps and zstd are refused;
+the marks of flipped tiles are dropped with a warning.
+.TP
 .B "%tone NAME \(dqfile.tone\(dq"
 A V32SYNTH tone bank (instruments, songs and sound effects in text; the format v32lua,
 v32cc, v32c++ and V32BASIC read too).
@@ -383,7 +412,7 @@ also take 0 for the music voices),
 The player uses SPU channels 4 to 15 and 247 words of RAM at
 .B V32SYNTH_RAM
 (0x3F0000 unless the program defines it before the first
-.BR %tone ).
+.BR %tone " and " %tilemap ).
 See docs/SYNTH.md.
 .PP
 Limits: 64 levels of macro expansion, about 4 million replayed lines per run, 20

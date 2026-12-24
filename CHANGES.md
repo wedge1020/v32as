@@ -5,6 +5,16 @@ listed here is described in `README.md`; this file records what each round (a se
 projects that use the assembler) added or fixed. Before round 9 the assembler had the features described in the
 README's "History and compatibility" section and the preprocessor phases 1 to 3 of `docs/PREPROCESSOR.md`.
 
+## 20261224-dev: `%tilemap`
+
+- **`%tilemap _NAME "level.tmx" ["Layer"]`** (extension, an error under `--standard`): a layer of a Tiled map, with no conversion
+  step. Places the label `_NAME:` and the tiles as `integer` lines (the numbers of `tiled2vircon`) and defines `_NAME_WIDTH`,
+  `_NAME_HEIGHT`, `_NAME_TILE_WIDTH`, `_NAME_TILE_HEIGHT` from that line on. The file is looked up as `datafile` does and listed by
+  `-MD` (so the generated `Makefile` rebuilds when the map changes). Errors at the directive's line; flipped tiles warn.
+  New: `src/tmx.c`, `inc/tmx.h` (the reader shared by the v32 tools), in the Makefile, CMakeLists.txt and the release workflow.
+  Tests: `tests/tilemap_tests.sh` (run by `make test` and ctest).
+- Documents: README (en, es, fr), `docs/USAGE*.md`, `v32as(1)` (en, es, fr), `v32as-language(7)`, `--help`.
+
 ## 20261220-dev: `--hex` (machine code in hexadecimal) and `--pack`
 
 - **V32SYNTH per-voice volume**: `_synth_volume_voice` takes R0 = voice 1..12 and R1 = level 0..15. The persistent gain

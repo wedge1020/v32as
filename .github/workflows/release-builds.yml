@@ -316,7 +316,7 @@ jobs:
           mkdir -p bin
           $CC $FLAGS -Wno-sign-compare -Wno-unused-function \
               build/parser.tab.c build/lexer.c \
-              src/asm.c src/tables.c src/heapstat.c src/pp.c src/ppexpr.c src/buildscript.c src/v32synth.c src/hexin.c src/main.c \
+              src/asm.c src/tables.c src/heapstat.c src/pp.c src/ppexpr.c src/buildscript.c src/v32synth.c src/tmx.c src/hexin.c src/main.c \
               -o bin/${{ env.PROJECT_NAME }} $LIBM
           $CC $FLAGS src/ld.c -o bin/v32asld
           strip bin/${{ env.PROJECT_NAME }} bin/v32asld

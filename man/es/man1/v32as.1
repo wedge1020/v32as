@@ -1,5 +1,5 @@
 '\" -*- coding: UTF-8 -*-
-.TH V32AS 1 "20 de diciembre de 2026" "v32as 20261220-dev" "Manual del ensamblador de Vircon32"
+.TH V32AS 1 "24 de diciembre de 2026" "v32as 20261224-dev" "Manual del ensamblador de Vircon32"
 .SH NOMBRE
 v32as \- ensamblador para la consola Vircon32
 .SH SINOPSIS
@@ -376,7 +376,9 @@ y las palabras en uso, libres y en el hueco mayor tras el preprocesado y al fina
 Escribe los archivos leídos (los fuentes, los archivos de
 .B %include
 y los archivos de
-.BR datafile )
+.B datafile
+y los mapas de
+.BR %tilemap )
 como una regla de Makefile, en el nombre de la salida con
 .I .d
 en lugar de la extensión, salvo que
@@ -424,7 +426,7 @@ a la ruta de búsqueda de
 de
 .BR "%include \(dqnombre\(dq" " (después del directorio del archivo que incluye)"
 y de
-.BR datafile .
+.BR datafile " y " %tilemap .
 Puede repetirse. Después de estos (y no con
 .BR \-\-standard )
 v32as también busca en el directorio en el que se instalaron las bibliotecas de macros y, junto
