@@ -28,6 +28,12 @@ for l in _t_lead _t_bass _t_blip _t_tune _t_coin _t2_lead; do grep -q "^$l:" pp.
 sed -n '/^_t_lead:/{n;p;}' pp.asm | grep -q 'integer 3,' && ok || bad "the lead's wave (pulse25) is sound 3"
 sed -n '/^_t_bass:/{n;p;}' pp.asm | grep -q 'integer 1,' && ok || bad "the bass's wave (nestri) is sound 1"
 
+# --- the heights of a wave without jumps (nestri): instrument word 19 holds where they are, above the loop end (256)
+h=$(sed -n '/^_t_bass:/,/^_t_blip:/p' pp.asm | grep integer | tail -1 | sed 's/.*[ ,]//')
+[ "${h:-0}" -gt 65535 ] && [ $((h % 65536)) = 256 ] && ok || bad "the bass (nestri) has no heights: $h"
+h=$(sed -n '/^_t_lead:/,/^_t_bass:/p' pp.asm | grep integer | tail -1 | sed 's/.*[ ,]//')
+[ "$h" = 256 ] && ok || bad "the lead (pulse25) should have no heights: $h"
+
 # --- the RAM the player keeps can move
 printf '%%define V32SYNTH_RAM 0x200000\n_main: hlt\n%%tone t "test.tone"\n' > ram.asm
 "$BIN" -E -P ram.asm 2>/dev/null | grep -q '0x200000\|2097152' && ok || bad "V32SYNTH_RAM moves the player's RAM"

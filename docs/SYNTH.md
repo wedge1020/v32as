@@ -70,14 +70,14 @@ Each is a `call`. Every register is kept except R0 where a result comes back.
 They are the C calls of `<v32synth.h>` in v32cc and v32c++, with the same names after the leading `_`. Nothing is checked
 at run time: R0 must be a label of a bank.
 
-## Costs (v32sim, 20261217)
+## Costs (v32sim, 20261225)
 
 | Program | Cycles a frame (of 250,000) |
 |---|---|
-| a 7-voice song and 4 effects (`chiptune.tone`) | 595 mean, 848 p95, 1,310 max |
-| the same program in C (v32cc) | 1,273 mean, 1,807 p95, 2,765 max |
+| a 7-voice song and 4 effects (`chiptune.tone`) | 1,436 mean, 3,180 p95, 3,943 max |
+| the same program in C (v32cc) | 3,046 mean, 6,582 p95, 8,241 max |
 
-The player is about 800 words of code (3.2 KB); the waveforms are about 28 KB of the cartridge (16 KB of it the long `noise` wave, only
+The player is about 1,200 words of code (4.9 KB); the waveforms are about 28 KB of the cartridge (16 KB of it the long `noise` wave, only
 if an instrument uses it). The audio is the same, sample for sample, as the v32cc and v32lua cartridges of the same
 program.
 
@@ -211,42 +211,29 @@ instrument volume x note volume (`v`/15) x master volume x group volume x the
 voice's own volume, written every frame. All levels are 0..15 and start at 15.
 A change applies at the next `_synth_update`, also to notes already sounding.
 Level 0 is silent, not stopped: the voices keep stepping, and starting or
-stopping a cue changes no level. A note-on is STOP, ASSIGN sound, set volume
-and speed, PLAY (a sound can only be assigned to a stopped channel, and PLAY
-takes the loop flag from the sound, so the player sets it before ASSIGN).
+stopping a cue changes no level.
 
+### No clicks
 
-## The player
+A sound that jumps from one height to another clicks. A note that started at the beginning of its wave while the last one
+still sounded, a note that stopped in the middle of a wave, or a short envelope that takes a big step in one frame would
+do that, so the player hides those jumps for the waves that have none of their own: `sine`, `triangle`, `nestri` and the
+soft waves.
 
-### Waves
+- The bank has 65 heights of each of these waves (one every 4 samples), and the wave is stored so that it starts where it
+  rises through zero.
+- A note-on writes nothing to the SPU: what the voice was playing goes on until `_synth_update` steps the voice in the same
+  frame. The new wave then starts (STOP, ASSIGN sound, PLAY; a sound can only be assigned to a stopped channel, and PLAY
+  takes the loop flag from the sound) at the position where it is as high as what was heard last, going the same way if
+  it can. Its attack starts from the volume that was still sounding instead of from 0.
+- When a voice's volume changes by more than 0.03 in a frame, its position moves in the same way. If the wave is nowhere
+  high enough at the new volume, the volume of that frame falls only so far that the crest of the wave is, and the rest
+  follows in the next frames. If that frame would end near a crest again, it plays a little faster, to the next place
+  where the wave is low. So `SPU_ChannelVolume` can be above the envelope's value for up to three frames.
+- A note that is over, or stopped, plays on to the end of its wave's period (`SPU_ChannelLoopEnabled` = 0), a zero, and
+  the channel stops there by itself: up to 256 samples of the wave, less than a frame for most notes.
 
-Each waveform the file uses is one SPU sound, looped from sample 0 to its
-last sample. The SPU's loop period is `LoopEnd - LoopStart`, so a wave of
-period P is stored as P + 1 samples, the last equal to the first, with
-LoopEnd = P. Tonal waves: P = 256. `noise`: P = 4096 (a 15-bit LFSR, tap bit
-1; the pitch of a noise note is scaled so that `c8` is a hiss and `c3` a
-rumble). `pnoise`: P = 93 (tap bit 6). Peak amplitude 8000, so eight full
-voices plus four effects at volume 1 fit in 16 bits in the usual case.
-
-### Pitch
-
-`speed = 2 ^ ((note + detune + slide + arp + vibrato - 69) / 12) * speedA4`,
-with `speedA4 = 440 * P / 44100`. Notes are MIDI numbers (69 = A4 = 440 Hz).
-Vibrato is a sine of the given depth and rate, starting after its delay;
-slide adds its rate every frame; the arpeggio steps every `arpspeed` frames.
-
-### Envelope and volume
-
-Linear ADSR in frames: attack from 0 to 1, decay to the sustain level,
-sustain until the note's gate ends, release to 0. Channel volume = level x
-instrument volume x note volume (`v`/15) x master volume x group volume x the
-voice's own volume, written every frame. All levels are 0..15 and start at 15.
-A change applies at the next `_synth_update`, also to notes already sounding.
-Level 0 is silent, not stopped: the voices keep stepping, and starting or
-stopping a cue changes no level. A note-on is STOP, ASSIGN sound, set volume
-and speed, PLAY (a sound can only be assigned to a stopped channel, and PLAY
-takes the loop flag from the sound, so the player sets it before ASSIGN).
-
+`saw`, `square`, the pulses, `noise` and `pnoise` are made of jumps, so they start, step and stop at once.
 
 ### Timing
 

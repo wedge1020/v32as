@@ -5,6 +5,18 @@ listed here is described in `README.md`; this file records what each round (a se
 projects that use the assembler) added or fixed. Before round 9 the assembler had the features described in the
 README's "History and compatibility" section and the preprocessor phases 1 to 3 of `docs/PREPROCESSOR.md`.
 
+## 20261225-dev: V32SYNTH without clicks
+
+- **Fix: the V32SYNTH player clicked.** A note that began while another sounded, a note that ended in the middle of
+  its wave, and a large step of a short envelope made the sound jump, which was heard as crackling (HULLABAHUE's
+  music). The player now starts a note, and moves a voice whose volume takes a large step, where its wave is as high
+  as what was heard last, and lets a finished note run to the end of its wave. For `sine`, `triangle`, `nestri` and
+  the soft waves; `saw`, the pulses and the noises are made of jumps and play as before.
+- The bank holds 65 heights for each of these waves in use, and the high half of instrument word 19 says where they
+  are (the low half is the loop end, as before). A bank from an older v32as plays without the change. The player is
+  `lib/v32synth.inc`, about 330 words longer.
+- Documents: `docs/SYNTH.md` ("No clicks", costs; "The player" was in it twice). Tests: `tests/tone_tests.sh`.
+
 ## 20261224-dev: `%tilemap`
 
 - **`%tilemap _NAME "level.tmx" ["Layer"]`** (extension, an error under `--standard`): a layer of a Tiled map, with no conversion

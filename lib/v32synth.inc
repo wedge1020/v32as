@@ -45,8 +45,9 @@
 ; Voice words: 0 next event (0: no track)  1 track end  2 loop point (0: none)  3 frames to the
 ; next event  4 frames to the release (0: none)  5 instrument record  6 note  7 event volume (f)
 ; 8 stage (0 off 1 attack 2 decay 3 sustain 4 release)  9 frames in the stage  10 level (f)
-; 11 level at the release (f)  12 frames since the note-on  13 slide so far (f)  14 voice volume
-; (15 - level)  15 owner (the cue it plays; 0: none).  The channel is 4 + the voice number, passed in R2.
+; 11 first level of the attack, then level at the release (f)  12 frames since the note-on  13 slide so far (f)  14 voice volume
+; (15 - level)  15 owner (the cue it plays; 0: none)  16 the note's wave has yet
+; to start  17 heights of the wave on the channel (0: a wave with jumps).  The channel is 4 + the voice number, passed in R2.
 
 ;-------------------------------------------------------------------------------------------------
 ; _synth_update: one frame of every voice
@@ -182,7 +183,7 @@ _v32synth_track_done:
 
 ;-------------------------------------------------------------------------------------------------
 ; _v32synth_note_on: R1 = voice, R2 = channel, R5 = event word 0, R7 = instrument record.
-; Clobbers R8, R9.
+; Clobbers R8.
 ;-------------------------------------------------------------------------------------------------
 _v32synth_note_on:
     mov   R8, R5
@@ -202,21 +203,9 @@ _v32synth_note_on:
     mov   [R1+10], R8                   ; level 0.0
     mov   [R1+12], R8
     mov   [R1+13], R8                   ; slide 0.0
-    out   SPU_SelectedChannel, R2       ; STOP, the wave looped (PLAY takes the loop from the sound), ASSIGN, PLAY
-    out   SPU_Command, SPUCommand_StopSelectedChannel
-    mov   R8, [R7]
-    out   SPU_SelectedSound, R8
-    mov   R9, 1
-    out   SPU_SoundPlayWithLoop, R9
-    mov   R9, 0
-    out   SPU_SoundLoopStart, R9
-    mov   R9, [R7+19]
-    out   SPU_SoundLoopEnd, R9
-    out   SPU_ChannelAssignedSound, R8
-    mov   R9, 0.0
-    out   SPU_ChannelVolume, R9
-    out   SPU_Command, SPUCommand_PlaySelectedChannel
-    ret
+    mov   R8, 1
+    mov   [R1+16], R8                   ; _v32synth_voice starts the wave; until then what sounds
+    ret                                 ; on the channel goes on
 
 ;-------------------------------------------------------------------------------------------------
 ; _v32synth_release: R1 = voice. A sounding note goes to its release. Clobbers R8.
@@ -236,7 +225,7 @@ _v32synth_release_done:
     ret
 
 ;-------------------------------------------------------------------------------------------------
-; _v32synth_silence: R1 = voice, R2 = channel. No track, no note, channel stopped. Clobbers R8.
+; _v32synth_silence: R1 = voice, R2 = channel. No track, no note, the channel at its end. Clobbers R8.
 ;-------------------------------------------------------------------------------------------------
 _v32synth_silence:
     mov   R8, 0
@@ -244,9 +233,7 @@ _v32synth_silence:
     mov   [R1+4], R8
     mov   [R1+8], R8
     mov   [R1+15], R8
-    out   SPU_SelectedChannel, R2
-    out   SPU_Command, SPUCommand_StopSelectedChannel
-    ret
+    jmp   _v32synth_end
 
 ;-------------------------------------------------------------------------------------------------
 ; _v32synth_voice: R1 = voice, R2 = channel. Envelope and pitch for this frame, written to the
@@ -257,10 +244,36 @@ _v32synth_voice:
     jf    R3, _v32synth_voice_done
     mov   R4, [R1+5]                    ; instrument
     mov   R5, [R1+9]                    ; frames in the stage
+    mov   R6, [R1+16]                   ; a note starts: from the level of what still sounds
+    jf    R6, _v32synth_voice_stage
+    mov   R6, R3
+    ieq   R6, 1
+    jf    R6, _v32synth_voice_stage
+    mov   R6, 0.0
+    mov   [R1+11], R6
+    mov   R6, [R1+17]
+    jf    R6, _v32synth_voice_stage
+    mov   R6, [R4+19]
+    shl   R6, -16
+    jf    R6, _v32synth_voice_stage
+    out   SPU_SelectedChannel, R2
+    in    R6, SPU_ChannelState
+    ieq   R6, 0x42
+    jf    R6, _v32synth_voice_stage
+    mov   R8, 1.0
+    call  _v32synth_amp
+    mov   R6, R8
+    fgt   R6, 0.0001
+    jf    R6, _v32synth_voice_stage
+    in    R6, SPU_ChannelVolume
+    fdiv  R6, R8
+    fmin  R6, 1.0
+    mov   [R1+11], R6
+_v32synth_voice_stage:
     mov   R6, R3
     ieq   R6, 1
     jf    R6, _v32synth_voice_stage2
-    ;; attack: level = t / A
+    ;; attack: level = F + (1 - F) * t / A, F the first level (0 from silence)
     mov   R6, [R4+2]
     mov   R7, R5
     ilt   R7, R6
@@ -269,6 +282,11 @@ _v32synth_voice:
     cif   R7
     cif   R6
     fdiv  R7, R6
+    mov   R6, [R1+11]                   ; from the first level to 1
+    mov   R8, 1.0
+    fsub  R8, R6
+    fmul  R7, R8
+    fadd  R7, R6
     mov   [R1+10], R7
     jmp   _v32synth_voice_pitch
 _v32synth_voice_attacked:
@@ -385,8 +403,82 @@ _v32synth_voice_speed:
     pow   R7, R6
     mov   R8, [R4+18]
     fmul  R7, R8
-    ;; volume = level * instrument volume * event volume * master
     mov   R8, [R1+10]
+    call  _v32synth_amp
+    ;; a wave starts, or goes on after a large step of the volume, where it is as
+    ;; high as what was heard last: a jump there is a click
+    out   SPU_SelectedChannel, R2
+    mov   R3, [R1+17]
+    mov   R6, [R1+16]
+    jt    R6, _v32synth_voice_start
+    jf    R3, _v32synth_voice_write
+    mov   R6, R8
+    fgt   R6, 0.0001
+    jf    R6, _v32synth_voice_write
+    in    R5, SPU_ChannelVolume
+    mov   R6, R8
+    fsub  R6, R5
+    fabs  R6
+    fgt   R6, 0.03
+    jf    R6, _v32synth_voice_write
+    call  _v32synth_height
+    jmp   _v32synth_voice_match
+_v32synth_voice_start:
+    mov   R5, 0
+    mov   [R1+16], R5
+    mov   R5, 0.0                       ; from silence: where the wave rises through zero
+    mov   R6, 1
+    jf    R3, _v32synth_voice_play
+    mov   R9, [R4+19]
+    shl   R9, -16
+    jf    R9, _v32synth_voice_play
+    in    R9, SPU_ChannelState
+    ieq   R9, 0x42
+    jf    R9, _v32synth_voice_play
+    in    R5, SPU_ChannelVolume
+    call  _v32synth_height
+_v32synth_voice_play:
+    out   SPU_Command, SPUCommand_StopSelectedChannel ; STOP, the wave looped (PLAY takes the loop from the sound), ASSIGN, PLAY
+    mov   R3, [R4]
+    out   SPU_SelectedSound, R3
+    mov   R9, 1
+    out   SPU_SoundPlayWithLoop, R9
+    mov   R9, 0
+    out   SPU_SoundLoopStart, R9
+    mov   R9, [R4+19]
+    and   R9, 0xFFFF
+    out   SPU_SoundLoopEnd, R9
+    out   SPU_ChannelAssignedSound, R3
+    out   SPU_Command, SPUCommand_PlaySelectedChannel
+    mov   R3, [R4+19]                   ; >> 16: where the wave's heights are, from the instrument
+    shl   R3, -16
+    jf    R3, _v32synth_voice_heights
+    iadd  R3, R4
+_v32synth_voice_heights:
+    mov   [R1+17], R3
+    jf    R3, _v32synth_voice_write
+    mov   R9, R8
+    fgt   R9, 0.0001
+    jf    R9, _v32synth_voice_write
+_v32synth_voice_match:
+    call  _v32synth_place
+_v32synth_voice_write:
+    out   SPU_ChannelSpeed, R7
+    out   SPU_ChannelVolume, R8
+    ret
+_v32synth_voice_off:
+    mov   R3, 0
+    mov   [R1+8], R3
+    jmp   _v32synth_end
+_v32synth_voice_done:
+    ret
+
+;-------------------------------------------------------------------------------------------------
+; _v32synth_amp: R1 = voice, R2 = channel, R4 = instrument, R8 = level -> R8 = the volume:
+; level * instrument volume * event volume * master * group * voice (in this order, as in every
+; player: the same float from all of them). Clobbers R9, R10.
+;-------------------------------------------------------------------------------------------------
+_v32synth_amp:
     mov   R9, [R4+1]
     fmul  R8, R9
     mov   R9, [R1+7]
@@ -404,16 +496,194 @@ _v32synth_voice_speed:
     cif   R10
     fdiv  R10, 15.0
     fmul  R8, R10
-    out   SPU_SelectedChannel, R2
-    out   SPU_ChannelSpeed, R7
-    out   SPU_ChannelVolume, R8
     ret
-_v32synth_voice_off:
-    mov   R3, 0
-    mov   [R1+8], R3
+
+;-------------------------------------------------------------------------------------------------
+; _v32synth_end: R1 = slot, R2 = channel. The channel at the end of a note: a wave without
+; jumps runs to the end of its period, a zero, and stops there by itself;
+; any other is stopped. Clobbers R8.
+;-------------------------------------------------------------------------------------------------
+_v32synth_end:
+    mov   R8, 0
+    mov   [R1+16], R8
     out   SPU_SelectedChannel, R2
+    mov   R8, [R1+17]
+    jf    R8, _v32synth_end_stop
+    mov   R8, 0
+    out   SPU_ChannelLoopEnabled, R8
+    ret
+_v32synth_end_stop:
     out   SPU_Command, SPUCommand_StopSelectedChannel
-_v32synth_voice_done:
+    ret
+
+;-------------------------------------------------------------------------------------------------
+; _v32synth_height: R3 = heights of the selected channel's wave, R5 = its volume
+; -> R5 = how high the wave is, R6 = 1 if it rises there. Clobbers R9, R10.
+;-------------------------------------------------------------------------------------------------
+_v32synth_height:
+    push  R4
+    in    R9, SPU_ChannelPosition
+    mov   R10, R9
+    shl   R10, -2                       ; a height every 4 samples
+    mov   R4, R10
+    igt   R4, 63
+    jf    R4, _v32synth_height_place
+    mov   R10, 63
+_v32synth_height_place:
+    mov   R6, R3
+    iadd  R6, R10
+    shl   R10, 2
+    isub  R9, R10
+    cif   R9
+    fmul  R9, 0.25                      ; how far to the next one
+    mov   R4, [R6]
+    cif   R4
+    mov   R10, [R6+1]
+    cif   R10
+    mov   R6, R10
+    fge   R6, R4
+    fsub  R10, R4
+    fmul  R10, R9
+    fadd  R4, R10
+    fmul  R5, R4
+    pop   R4
+    ret
+
+;-------------------------------------------------------------------------------------------------
+; _v32synth_place: R3 = heights of the selected channel's wave, R5 = a height,
+; R6 = 1 to rise there, R7 = the speed, R8 = the volume. Puts the channel where
+; its wave is that high, going the same way if it can, else the other way. If it
+; is nowhere as high, the volume falls only so far that its crest is; and when
+; the frame would end high again, where the volume could hardly fall further, it
+; goes a little faster, to the next place where the wave is low. Changes R7 and R8.
+; Clobbers R3-R6, R9, R10.
+;-------------------------------------------------------------------------------------------------
+_v32synth_place:
+    fdiv  R5, R8                        ; the height to find in the table
+    push  R0
+    push  R1
+    push  R2
+    push  R7
+    push  R8
+    mov   R4, 0                         ; position
+    mov   R7, [R3]
+    cif   R7
+    fsub  R7, R5                        ; the height there, from the one wanted
+    mov   R10, R7
+    fabs  R10                           ; the nearest so far, at R1
+    mov   R1, 0
+    mov   R9, -1                        ; a place that goes the other way
+_v32synth_place_step:
+    iadd  R3, 1
+    mov   R8, [R3]
+    cif   R8
+    fsub  R8, R5
+    mov   R2, R7
+    fmul  R2, R8
+    fle   R2, 0.0
+    jf    R2, _v32synth_place_near
+    mov   R2, R7
+    fne   R2, R8
+    jf    R2, _v32synth_place_near
+    mov   R0, R7                        ; it is between these two
+    mov   R2, R7
+    fsub  R2, R8
+    fdiv  R0, R2
+    fmul  R0, 4.0
+    cfi   R0
+    iadd  R0, R4
+    mov   R2, R8
+    fgt   R2, R7
+    ieq   R2, R6
+    jt    R2, _v32synth_place_found
+    mov   R2, R9
+    ilt   R2, 0
+    jf    R2, _v32synth_place_near
+    mov   R9, R0
+_v32synth_place_near:
+    mov   R2, R8
+    fabs  R2
+    mov   R0, R2
+    flt   R0, R10
+    jf    R0, _v32synth_place_next
+    mov   R10, R2
+    mov   R1, R4
+    iadd  R1, 4
+_v32synth_place_next:
+    mov   R7, R8
+    iadd  R4, 4
+    mov   R0, R4
+    ilt   R0, 256
+    jt    R0, _v32synth_place_step
+    mov   R0, R9
+    ilt   R0, 0
+    jf    R0, _v32synth_place_done
+    mov   R0, R1                        ; nowhere: the crest, and as loud as that takes
+    shl   R1, -2
+    iadd  R1, R3
+    mov   R7, [R1-64]                   ; (R3 is at the last height)
+    cif   R7
+    mov   R9, R5
+    fdiv  R9, R7
+    mov   R4, R0
+    jmp   _v32synth_place_set
+_v32synth_place_done:
+    mov   R0, R9
+_v32synth_place_found:
+    mov   R9, 1.0
+    mov   R4, -1
+_v32synth_place_set:
+    out   SPU_ChannelPosition, R0
+    pop   R8
+    pop   R7
+    pop   R2
+    pop   R1
+    pop   R0
+    fmul  R8, R9
+    mov   R5, R4
+    ilt   R5, 0
+    jt    R5, _v32synth_place_end
+    mov   R5, R7                        ; how high the wave is where the frame ends
+    fmul  R5, 735.0
+    mov   R6, R4
+    cif   R6
+    fadd  R5, R6
+    cfi   R5
+    and   R5, 255
+    shl   R5, -2
+    isub  R3, 64                        ; the first height
+    shl   R4, -2
+    iadd  R4, R3
+    mov   R6, [R4]
+    iabs  R6                            ; the crest
+    mov   R4, R5
+    iadd  R4, R3
+    mov   R4, [R4]
+    iabs  R4
+    imul  R4, 2
+    igt   R4, R6                        ; over half of it: on to where it is under a third
+    jf    R4, _v32synth_place_end
+    mov   R9, 0
+_v32synth_place_low:
+    mov   R4, R5
+    iadd  R4, R9
+    and   R4, 63
+    iadd  R4, R3
+    mov   R4, [R4]
+    iabs  R4
+    imul  R4, 3
+    igt   R4, R6
+    jf    R4, _v32synth_place_faster
+    iadd  R9, 1
+    mov   R4, R9
+    ilt   R4, 64
+    jt    R4, _v32synth_place_low
+_v32synth_place_faster:
+    imul  R9, 4
+    cif   R9
+    fdiv  R9, 735.0
+    fadd  R7, R9
+_v32synth_place_end:
     ret
 
 ;-------------------------------------------------------------------------------------------------
@@ -740,8 +1010,10 @@ _synth_init:
     mov   R2, 4
 _v32synth_init_voice:
     call  _v32synth_silence
+    out   SPU_Command, SPUCommand_StopSelectedChannel
     mov   R8, 0
     mov   [R1+14], R8
+    mov   [R1+17], R8
     iadd  R1, 20
     iadd  R2, 1
     mov   R3, R2
