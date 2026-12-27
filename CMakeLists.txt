@@ -118,7 +118,7 @@ if(MSVC OR NOT V32AS_HAVE_GETOPT_H OR NOT V32AS_HAVE_UNISTD_H OR NOT V32AS_HAVE_
     message(FATAL_ERROR
         "v32as: needs a GCC- or Clang-style toolchain with a POSIX-style C "
         "library (getopt_long, <unistd.h>, <strings.h>). On Windows, build "
-        "with MSYS2 + MinGW-w64, e.g. from a MINGW64 shell:\n"
+        "with MSYS2 + MinGW-w64, e.g. from a UCRT64 shell:\n"
         "    cmake -S . -B build-cmake -G \"MSYS Makefiles\"")
 endif()
 
@@ -307,9 +307,20 @@ endif()
 #   DEFINE THE INSTALL PROCESS
 # ----------------------------------------------------------------------------
 
-install(TARGETS v32as v32asld
-        RUNTIME DESTINATION "${V32AS_INSTALL_BINDIR}"
-        COMPONENT binaries)
+# On Windows the DLLs the programs load from the toolchain (none when they are
+# linked -static) are installed beside them: cmake/V32WindowsRuntime.cmake.
+# CMake does not do this when cross-compiling (from Linux, say).
+if(WIN32 AND NOT CMAKE_CROSSCOMPILING)
+    include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/V32WindowsRuntime.cmake")
+    install(TARGETS v32as v32asld
+            RUNTIME_DEPENDENCIES ${V32_WINDOWS_RUNTIME_OPTIONS}
+            RUNTIME DESTINATION "${V32AS_INSTALL_BINDIR}"
+            COMPONENT binaries)
+else()
+    install(TARGETS v32as v32asld
+            RUNTIME DESTINATION "${V32AS_INSTALL_BINDIR}"
+            COMPONENT binaries)
+endif()
 
 file(GLOB V32AS_MAN1 "${CMAKE_CURRENT_SOURCE_DIR}/man/man1/*.1")
 file(GLOB V32AS_MAN3 "${CMAKE_CURRENT_SOURCE_DIR}/man/man3/*.3")
