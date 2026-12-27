@@ -214,6 +214,7 @@ if [ -z "${ASSEMBLE:-}" ] || [ -z "${COMPILE:-}" ]; then
 #define SDL_GetBasePath()  strdup (REALCHECK_BASE)
 #define SDL_free           free
 #define SDL_Quit()
+#define SDL_SetMainReady()
 EOF
     [ -n "${ASSEMBLE:-}" ] || { build assemble ASSEMBLER_SRC; ASSEMBLE=$WORK/stock/assemble; }
     [ -n "${COMPILE:-}" ]  || { build compile C_COMPILER_SRC; COMPILE=$WORK/stock/compile; }
