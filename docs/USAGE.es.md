@@ -633,6 +633,9 @@ _main:
 `_NAME_TILE_WIDTH` y `_NAME_TILE_HEIGHT`, conocidas a partir de esa línea. Son datos: ponlo donde el programa no llegue a
 ejecutarlos. El mapa se busca como el archivo de un `datafile` y `-MD` lo incluye: al construir no hay nada que convertir.
 
+También vale un mapa ya convertido: `%tilemap _ground "ground.vmap" 40 30` (el ancho en tiles hace falta, el alto es
+opcional). Entonces no hay `_NAME_TILE_WIDTH` ni `_NAME_TILE_HEIGHT`. Consulta el README.
+
 ## 10. Ensamblado y enlazado por separado: `-C` y `v32asld`
 
 Ensambla cada archivo en un objeto reubicable y luego enlaza:

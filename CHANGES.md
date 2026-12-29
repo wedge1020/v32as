@@ -5,6 +5,15 @@ listed here is described in `README.md`; this file records what each round (a se
 projects that use the assembler) added or fixed. Before round 9 the assembler had the features described in the
 README's "History and compatibility" section and the preprocessor phases 1 to 3 of `docs/PREPROCESSOR.md`.
 
+## 20261229-dev: converted maps in `%tilemap`
+
+- **`%tilemap _NAME "ground.vmap" WIDTH [HEIGHT]`**: the directive now takes a `.vmap`, the converted map that `tiled2vircon`
+  and `MEDIAtoVIRCON` write. The file holds only the tile numbers, so the width in tiles goes after it; the height is worked
+  out, or checked if given. The same label and data as from a `.tmx`, without `_NAME_TILE_WIDTH` and `_NAME_TILE_HEIGHT`.
+  `-MD` lists the file.
+- `src/tmx.c` and `inc/tmx.h` (the reader shared by the v32 tools) read `.vmap` files.
+- Tests: `tests/tilemap_tests.sh`.
+
 ## 20261225-dev: V32SYNTH without clicks
 
 - `src/v32synth.c` (the copy shared by the v32 tools) has a new MIDI importer; nothing here uses it.

@@ -5589,8 +5589,9 @@ static void  do_tone_directive (pp_t *p, frame_t *f, const char *s, size_t n, si
 ////////////////////////////////////////////////////////////////////////////////////////
 //
 // %tilemap _NAME "level.tmx" ["Layer"]: a layer of a Tiled map (the first tile layer when none is named)
+// %tilemap _NAME "ground.vmap" WIDTH [HEIGHT]: such a layer as tiled2vircon writes it, without its size
 //
-// NAME_WIDTH, NAME_HEIGHT (tiles), NAME_TILE_WIDTH and NAME_TILE_HEIGHT (pixels) are defined as %define
+// NAME_WIDTH, NAME_HEIGHT (tiles), NAME_TILE_WIDTH and NAME_TILE_HEIGHT (pixels; not for a .vmap) are defined as %define
 // would (from this line on); then, in place, the label `NAME:` and one `integer` line per row of tiles. The numbers are those
 // of tiled2vircon (tmx.c reads the map). It is data, so it goes where data goes (after the code).
 //
@@ -5623,9 +5624,18 @@ static void  tilemap_emit (pp_t *p, frame_t *f, const char *id, const TmxLayer *
 
         for (x = 0; x < map -> width; x++)
         {
-            char  num[24];
+            char      num[24];
+            unsigned  tile = map -> tiles[(size_t) y * (size_t) map -> width + (size_t) x];
 
-            snprintf (num, sizeof (num), "%s%u", x ? ", " : "", map -> tiles[(size_t) y * (size_t) map -> width + (size_t) x]);
+            if (tile == 0x80000000u)
+            {
+                snprintf (num, sizeof (num), "%s0x80000000", x ? ", " : "");
+            }
+            else
+            {
+                snprintf (num, sizeof (num), "%s%d", x ? ", " : "", (int) tile);
+            }
+
             buf_puts (&b, num);
         }
 
@@ -5638,13 +5648,16 @@ static void  tilemap_emit (pp_t *p, frame_t *f, const char *id, const TmxLayer *
 
 static void  do_tilemap_directive (pp_t *p, frame_t *f, const char *s, size_t n, size_t j, size_t dstart)
 {
-    static const char  *usage = "(expected %tilemap _NAME \"level.tmx\" [\"Layer\"])";
+    static const char  *usage = "(expected %tilemap _NAME \"level.tmx\" [\"Layer\"] or %tilemap _NAME \"ground.vmap\" WIDTH [HEIGHT])";
     char               *id;
     char               *hint;
     char               *layer = NULL;
     char               *found;
     char                err[512];
     TmxLayer            map;
+    int                 vmap   = 0;
+    int                 width  = 0;
+    int                 height = 0;
     size_t              k = skip_ws (s, n, j);
     size_t              i;
 
@@ -5658,7 +5671,28 @@ static void  do_tilemap_directive (pp_t *p, frame_t *f, const char *s, size_t n,
     hint = expect_string (p, s, n, &j, "the file name of the map is missing");
     k    = skip_ws (s, n, j);
 
-    if (hint != NULL && !at_eol (s, n, k))
+    vmap = (hint != NULL && vmap_named (hint));
+
+    if (vmap)
+    {
+        // the size in tiles: one or two whole numbers
+        char        *rest = xstrndup (s + k, n - k);
+        const char  *end  = vmap_size (rest, &width, &height);
+
+        if (end == NULL || (*end != 0 && *end != ';' && *end != '\n'))
+        {
+            pp_error (p, (int) k + 1, "after a .vmap goes the size of the map in tiles, as one or two whole numbers above 0 "
+                      "(%%tilemap %s \"%s\" WIDTH [HEIGHT])", id, hint);
+            free (rest);
+            free (id);
+            free (hint);
+            return;
+        }
+
+        j = k + (size_t) (end - rest);
+        free (rest);
+    }
+    else if (hint != NULL && !at_eol (s, n, k))
     {
         layer = expect_string (p, s, n, &j, "expected the layer's name");
 
@@ -5725,7 +5759,8 @@ static void  do_tilemap_directive (pp_t *p, frame_t *f, const char *s, size_t n,
     {
         dep_add (p, found);
 
-        if (tmx_read (found, layer, &map, err, sizeof (err)) != 0)
+        if ((vmap ? vmap_read (found, width, height, &map, err, sizeof (err))
+                  : tmx_read (found, layer, &map, err, sizeof (err))) != 0)
         {
             if (strstr (err, found) != NULL)
             {
@@ -5746,8 +5781,13 @@ static void  do_tilemap_directive (pp_t *p, frame_t *f, const char *s, size_t n,
 
             tilemap_define (p, id, "WIDTH", map.width);
             tilemap_define (p, id, "HEIGHT", map.height);
-            tilemap_define (p, id, "TILE_WIDTH", map.tile_width);
-            tilemap_define (p, id, "TILE_HEIGHT", map.tile_height);
+
+            if (!vmap)
+            {
+                tilemap_define (p, id, "TILE_WIDTH", map.tile_width);
+                tilemap_define (p, id, "TILE_HEIGHT", map.tile_height);
+            }
+
             tilemap_emit (p, f, id, &map);
             tmx_free (&map);
         }

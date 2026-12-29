@@ -626,6 +626,9 @@ _main:
 le programme ne les exécute pas. La carte est cherchée comme le fichier d'un `datafile` et `-MD` la liste : à la
 construction, il n'y a rien à convertir.
 
+Une carte déjà convertie convient aussi : `%tilemap _ground "ground.vmap" 40 30` (la largeur en tuiles est nécessaire,
+la hauteur facultative). Il n'y a alors ni `_NAME_TILE_WIDTH` ni `_NAME_TILE_HEIGHT`. Voir le README.
+
 ## 10. Assemblage et édition de liens séparés : `-C` et `v32asld`
 
 Assemblez chaque fichier en un objet relogeable, puis liez :

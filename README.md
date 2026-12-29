@@ -594,7 +594,7 @@ unterminated  block  is  an  error  (the  official  tool  lets  it  pass;
 - **`%title`, `%version`, `%texture`, `%sound`**: the ROM definition, for `--rom-xml` and `--build-scripts`; see
   [Cartridge definition and build scripts](#cartridge-definition-and-build-scripts).
 - **`%tone NAME "file.tone"`**: a V32SYNTH tone bank and its player; see [Music: `%tone`](#music-tone-v32synth).
-- **`%tilemap _NAME "level.tmx" ["Layer"]`**: a layer of a Tiled map as data and constants; see [Tile maps: `%tilemap`](#tile-maps-tilemap).
+- **`%tilemap _NAME "level.tmx" ["Layer"]`**: a layer of a Tiled map (or `"ground.vmap" WIDTH [HEIGHT]`, a converted one) as data and constants; see [Tile maps: `%tilemap`](#tile-maps-tilemap).
 - **`%idefine`, `%xdefine`, `%ixdefine`**: a case-insensitive define; a define whose value is expanded
   now rather than where it is used; both.
 
@@ -861,6 +861,21 @@ are known from the `%tilemap` line on, so a program that uses them has the direc
 here. Without a layer name the map's first tile layer is taken. The file is looked for as a `datafile` is (beside the
 source file, the `-I` directories, the current directory), and `-MD` lists it. Layer data may be CSV, Base64 (plain, zlib or
 gzip) or XML; infinite maps and zstd are refused. Flipped or turned tiles lose those marks, with a warning.
+
+**Maps already converted (`.vmap`).** `tiled2vircon` and `MEDIAtoVIRCON map.tmx` write one `.vmap` for each layer: only the
+tile numbers, a 32-bit word each, row by row. It does not say how wide the map is, so the width in tiles is needed; the
+height is worked out, or checked if given:
+
+```
+%tilemap _ground "ground.vmap" 40 30    ; 40 x 30 tiles
+%tilemap _sky "sky.vmap" 40             ; 40 wide
+```
+
+Both are plain whole numbers, not defines. Give both: a wrong width that happens to divide the number of tiles gives a skewed
+map unnoticed. There is `_NAME_WIDTH` and `_NAME_HEIGHT`, but no tile size. The numbers are kept as they are (below 0 too). A
+missing width, a size the tiles do not fill and a file that is no `.vmap` (empty, or not 4 bytes per tile) are errors.
+`tiled2vircon` writes 0 for a tile flipped horizontally; releases up to v26.11.05 also write a broken file from a map whose
+Tile Layer Format is Base64 (use CSV there, or `MEDIAtoVIRCON`). If you have the `.tmx`, naming that is simpler.
 
 ## Music: `%tone` (V32SYNTH)
 

@@ -613,7 +613,7 @@ oficial lo deja pasar; `--standard` también, con una advertencia).
 - **`%title`, `%version`, `%texture`, `%sound`**: la definición de ROM, para `--rom-xml` y `--build-scripts`; consulta
   [Definición del cartucho y scripts de construcción](#definición-del-cartucho-y-scripts-de-construcción).
 - **`%tone NAME "file.tone"`**: un banco de tonos V32SYNTH y su reproductor; consulta [Música: `%tone`](#música-tone-v32synth).
-- **`%tilemap _NAME "level.tmx" ["Layer"]`**: una capa de un mapa de Tiled como datos y constantes; consulta [Mapas de tiles: `%tilemap`](#mapas-de-tiles-tilemap).
+- **`%tilemap _NAME "level.tmx" ["Layer"]`**: una capa de un mapa de Tiled (o `"ground.vmap" WIDTH [HEIGHT]`, ya convertida) como datos y constantes; consulta [Mapas de tiles: `%tilemap`](#mapas-de-tiles-tilemap).
 - **`%idefine`, `%xdefine`, `%ixdefine`**: una definición que no distingue mayúsculas de minúsculas; una definición cuyo valor se expande
   ahora en lugar de donde se usa; ambas cosas.
 
@@ -880,6 +880,22 @@ detrás de un `jmp` como aquí. Sin nombre de capa se toma la primera capa de ti
 `datafile` (junto al fuente, en los directorios de `-I`, en el directorio actual) y `-MD` lo incluye. Los datos de la capa
 pueden ser CSV, Base64 (sin comprimir, zlib o gzip) o XML; los mapas infinitos y zstd se rechazan. Los tiles volteados o
 girados pierden esas marcas, con un aviso.
+
+**Mapas ya convertidos (`.vmap`).** `tiled2vircon` y `MEDIAtoVIRCON map.tmx` escriben un `.vmap` por capa: solo los números
+de tile, una palabra de 32 bits cada uno, fila por fila. No dice lo ancho que es el mapa, así que el ancho en tiles hace
+falta; el alto se calcula, o se comprueba si se da:
+
+```
+%tilemap _ground "ground.vmap" 40 30    ; 40 x 30 tiles
+%tilemap _sky "sky.vmap" 40             ; 40 de ancho
+```
+
+Los dos son números enteros escritos tal cual, no definiciones. Da los dos: un ancho equivocado que divida el número de
+tiles da un mapa torcido sin que se note. Hay `_NAME_WIDTH` y `_NAME_HEIGHT`, pero no el tamaño de tile. Los números se
+dejan como están (también los menores que 0). Falta de ancho, un tamaño que los tiles no llenan y un archivo que no es un
+`.vmap` (vacío, o sin 4 bytes por tile) son errores. `tiled2vircon` escribe 0 por un tile volteado en horizontal; las
+versiones hasta la v26.11.05 además escriben un archivo dañado a partir de un mapa cuyo formato de capa de tiles es Base64
+(usa CSV, o `MEDIAtoVIRCON`). Si tienes el `.tmx`, es más sencillo nombrar ese.
 
 ## Música: `%tone` (V32SYNTH)
 

@@ -610,6 +610,9 @@ row by row, numbered as `tiled2vircon` numbers them, and the constants `_NAME_WI
 and `_NAME_TILE_HEIGHT`, known from that line on. It is data, so put it where the program does not run into it. The map is
 looked for as a `datafile` is, and `-MD` lists it: there is nothing to convert when building.
 
+A map already converted goes in too: `%tilemap _ground "ground.vmap" 40 30` (the width in tiles is needed, the height
+is optional). There is no `_NAME_TILE_WIDTH` or `_NAME_TILE_HEIGHT` then. See the README.
+
 ## 10. Separate assembly and linking: `-C` and `v32asld`
 
 Assemble each file to a relocatable object, then link:

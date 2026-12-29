@@ -764,7 +764,7 @@ avertissement).
   `--rom-xml` et `--build-scripts` ; voir [Définition de la cartouche et
   scripts de construction](#définition-de-la-cartouche-et-scripts-de-construction).
 - **`%tone NAME "file.tone"`** : une banque de sons V32SYNTH et son lecteur ; voir [Musique : `%tone`](#musique--tone-v32synth).
-- **`%tilemap _NAME "level.tmx" ["Layer"]`** : une couche d'une carte Tiled en données et constantes ; voir [Cartes de tuiles : `%tilemap`](#cartes-de-tuiles--tilemap).
+- **`%tilemap _NAME "level.tmx" ["Layer"]`** : une couche d'une carte Tiled (ou `"ground.vmap" WIDTH [HEIGHT]`, déjà convertie) en données et constantes ; voir [Cartes de tuiles : `%tilemap`](#cartes-de-tuiles--tilemap).
 - **`%idefine`, `%xdefine`, `%ixdefine`** : un define insensible à la casse ;
   un define dont la valeur est développée tout de suite plutôt que là où il
   est utilisé ; les deux.
@@ -1075,6 +1075,23 @@ ce code, derrière un `jmp` comme ici. Sans nom de couche, c'est la première co
 cherché comme celui d'un `datafile` (à côté du source, dans les répertoires de `-I`, dans le répertoire courant) et `-MD`
 le liste. Les données de la couche peuvent être en CSV, en Base64 (brut, zlib ou gzip) ou en XML ; les cartes infinies et
 zstd sont refusés. Les tuiles retournées ou tournées perdent ces marques, avec un avertissement.
+
+**Cartes déjà converties (`.vmap`).** `tiled2vircon` et `MEDIAtoVIRCON map.tmx` écrivent un `.vmap` par couche : seulement
+les numéros de tuile, un mot de 32 bits chacun, rangée par rangée. Il ne dit pas la largeur de la carte : la largeur en tuiles
+est donc nécessaire ; la hauteur est calculée, ou vérifiée si elle est donnée :
+
+```
+%tilemap _ground "ground.vmap" 40 30    ; 40 x 30 tuiles
+%tilemap _sky "sky.vmap" 40             ; 40 de large
+```
+
+Les deux sont des nombres entiers écrits tels quels, pas des définitions. Donnez les deux : une largeur fausse qui divise le
+nombre de tuiles donne une carte décalée sans que cela se voie. Il y a `_NAME_WIDTH` et `_NAME_HEIGHT`, mais pas la taille
+des tuiles. Les nombres sont gardés tels quels (ceux inférieurs à 0 aussi). Une largeur absente, une taille que les tuiles
+ne remplissent pas et un fichier qui n'est pas un `.vmap` (vide, ou pas 4 octets par tuile) sont des erreurs.
+`tiled2vircon` écrit 0 pour une tuile retournée horizontalement ; les versions jusqu'à la v26.11.05 écrivent aussi un fichier
+abîmé à partir d'une carte dont le format de calque de tuiles est Base64 (utilisez CSV, ou `MEDIAtoVIRCON`). Si vous avez le
+`.tmx`, il est plus simple de nommer celui-là.
 
 ## Musique : `%tone` (V32SYNTH)
 

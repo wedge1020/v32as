@@ -1,4 +1,4 @@
-.TH V32AS-LANGUAGE 7 "2026-12-25" "v32as 20261225-dev" "Vircon32 assembler manual"
+.TH V32AS-LANGUAGE 7 "2026-12-29" "v32as 20261229-dev" "Vircon32 assembler manual"
 .SH NAME
 v32as\-language \- summary of the assembly language and preprocessor accepted by v32as
 .SH DESCRIPTION
@@ -378,6 +378,22 @@ is, and
 lists it.
 CSV, Base64 (plain, zlib, gzip) and XML layer data are read; infinite maps and zstd are refused;
 the marks of flipped tiles are dropped with a warning.
+.TP
+.B "%tilemap _NAME \(dqground.vmap\(dq WIDTH [HEIGHT]"
+The same for a converted map, as
+.B tiled2vircon
+and
+.B MEDIAtoVIRCON
+write it: one layer, a 32-bit word for each tile, and no size.
+.I WIDTH
+(in tiles) is needed;
+.I HEIGHT
+is worked out, or checked if given.
+Both are plain whole numbers.
+.IB _NAME _TILE_WIDTH
+and
+.IB _NAME _TILE_HEIGHT
+are not defined.
 .TP
 .B "%tone NAME \(dqfile.tone\(dq"
 A V32SYNTH tone bank (instruments, songs and sound effects in text; the format v32lua,
