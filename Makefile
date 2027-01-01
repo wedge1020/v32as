@@ -15,6 +15,7 @@
 #                   everywhere it appears; with VERSION=YYYYMMDD-status (V= also works) write that one first (inc/v32as.h,
 #                   src/ld.c, the man pages in every language): make version VERSION=20261105-dev
 #                   [VDATE=2026-11-05, the date of the man pages; default today]
+#   make release-build   this system's release zip, in build/dist; make release-upload puts it into the release
 #   make archive    zip the sources (without build products) to ../v32as-project-YYYYMMDD.zip,
 #                   YYYYMMDD being the date part of the VERSION
 #
@@ -189,7 +190,23 @@ mancheck:
 clean:
 	@rm -rvf $(BUILD) bin/$(PROJ) bin/v32asld .*.sw[op] *~ core *.zip *.patch ../v32as-project.zip ../v32as-project-[0-9]*.zip
 
-archive: clean
+# make release-build: this system's release zip, as the release workflow makes it, tried out; into build/dist. It builds a copy of the sources, so
+# bin/ stays as it is. make release-upload: into that release on GitHub, with its checksum (needs gh). For when GitHub has no Mac, for example; on a
+# Mac, MAC_ARCH=x86_64 or arm64 is the other kind. See scripts/release-build.sh and scripts/release-upload.sh
+.PHONY: release-build release-upload keep-release
+release-build:
+	@MAKE="$(MAKE)" sh scripts/release-build.sh
+release-upload:
+	@sh scripts/release-upload.sh $(FILES)
+# for make archive: this version's release zips go beside the archive, before `make clean` deletes them
+keep-release: | $(filter release-build,$(MAKECMDGOALS))
+	@for z in build/dist/v32as-$(VERSION)-*.zip; do \
+	    [ -f "$$z" ] || continue; n=$${z##*/}; \
+	    cp -p "$$z" "../$$n.part" && mv -f "../$$n.part" "../$$n" || exit 1; echo "copied ../$$n"; \
+	done
+
+archive: keep-release
+	@$(MAKE) --no-print-directory clean
 	@zip -r $(ARCHIVE) . -x '.git/*' 'build/*' 'bin/*' '*.zip' '*.patch'
 
 # Version: the VERSION line of inc/v32as.h is the single source.  `make version` reads it from there

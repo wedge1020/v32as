@@ -109,6 +109,11 @@ on your `PATH`.
     make archive    # ../v32as-project-YYYYMMDD.zip (the date of the VERSION), without build products
 ```
 
+**Release zips on your own computer.** `make release-build` makes this system's release zip, tests it and puts it in
+`build/dist/`, as the release workflow does; `make release-upload` adds it to the release on GitHub, with its checksum
+(it asks first, and needs `gh`). This is for when GitHub has no Mac free: the workflow's macOS zips are optional. On a
+Mac, `MAC_ARCH=x86_64` or `arm64` makes the other kind. `make archive` copies these zips to `../` too.
+
 `install` honours  `DESTDIR` (for packaging)  and the directories  can be
 set one  by one: `BINDIR`,  `MANDIR`, `LIBDIR`, `DOCDIR`. `DEST_LANG=en|es|fr`
 (default `en`) chooses the language of the installed  documents (README,

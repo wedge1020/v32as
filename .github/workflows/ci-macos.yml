@@ -1,0 +1,39 @@
+name: CI (macOS)
+
+# The tests on macOS, in a workflow of their own. GitHub has too few Macs at times: a job then waits long and is cancelled without having begun, and a
+# cancelled job makes its whole workflow a cancelled one, which `continue-on-error` does not prevent. Here that concerns nothing else.
+# A red mark here with a log is a failure; without one it is the queue: "Re-run" later, or `make test` on a Mac.
+on:
+  push:
+    branches: ['**']
+    paths-ignore: ['**.md']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-macos-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  macos:
+    name: macOS (clang)
+    runs-on: macos-latest
+    continue-on-error: true
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      # macOS's own bison (2.3) is too old for src/parser.y
+      - name: Install flex and bison
+        run: |
+          brew install bison flex
+          echo "$(brew --prefix bison)/bin" >> "$GITHUB_PATH"
+          echo "$(brew --prefix flex)/bin" >> "$GITHUB_PATH"
+      - name: Build
+        run: make -j"$(sysctl -n hw.ncpu)" CC=clang
+      - name: Test
+        run: make test CC=clang
+      - name: Smoke Test (package layout)
+        run: sh scripts/smoke_test.sh bin lib

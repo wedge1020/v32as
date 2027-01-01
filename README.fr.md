@@ -111,6 +111,12 @@ dossier `v32tools`, ou n'importe où dans votre `PATH`.
     make archive    # ../v32as-project-YYYYMMDD.zip (la date de VERSION), sans les produits de construction
 ```
 
+**Zips de publication sur votre propre ordinateur.** `make release-build` crée le zip de publication de ce système, le
+teste et le place dans `build/dist/`, comme le workflow de publication ; `make release-upload` l'ajoute à la version
+publiée sur GitHub, avec sa somme de contrôle (il demande d'abord, et a besoin de `gh`). C'est pour quand GitHub n'a
+pas de Mac libre : les zips macOS du workflow sont facultatifs. Sur un Mac, `MAC_ARCH=x86_64` ou `arm64` crée celui de
+l'autre type. `make archive` copie aussi ces zips dans `../`.
+
 `install` respecte `DESTDIR` (pour le paquetage) et les répertoires peuvent
 être réglés un par un : `BINDIR`, `MANDIR`, `LIBDIR`, `DOCDIR`.
 `DEST_LANG=en|es|fr` (`en` par défaut) choisit la langue des documents
