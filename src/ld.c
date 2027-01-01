@@ -23,7 +23,7 @@
 
 #include "portable.h"
 
-#define  VERSION      "20261229-dev"
+#define  VERSION      "20270101-release"
 #define  BIOS_BASE    0x10000000u
 #define  CART_BASE    0x20000000u
 
