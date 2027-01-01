@@ -39,7 +39,7 @@ Pick the zip for your system: `v32as-@VERSION@-<os>-<arch>.zip`.
 | Windows | x86_64, arm64 |
 | macOS | x86_64 (Intel), arm64 (Apple silicon), once they are built: GitHub does not always have a Mac free |
 | Linux | x86_64, arm64, armv7 and armv8 (Raspberry Pi) |
-| OpenBSD, Haiku | included when their (optional) builds succeeded |
+| OpenBSD 7.9, Haiku R1/beta6 | included when their (optional) builds succeeded |
 
 Each zip unpacks straight into your `v32tools` folder (`/usr/local/Vircon32/v32tools`, or `C:\Program Files\Vircon32\v32tools` on Windows), or anywhere on your `PATH`. It holds:
 
